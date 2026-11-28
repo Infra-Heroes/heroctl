@@ -20,6 +20,8 @@ import (
 type Deps struct {
 	Token  *auth.Token
 	Client *client.Client
+	// ServerURL is the API address, set even for commands without a login.
+	ServerURL string
 }
 
 // Execute is the entry point called from main.
@@ -49,11 +51,23 @@ func newRootCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !needsAuth(cmd) {
+			deps.ServerURL = build.ServerURL
+			if ws.Server != "" {
+				deps.ServerURL = ws.Server
+			}
+			if envURL := os.Getenv("HERO_API_URL"); envURL != "" {
+				deps.ServerURL = envURL
+			}
+			if !needsAuth(cmd) || mcpListening(cmd) {
 				return nil
 			}
 
 			var tok *auth.Token
+			// HERO_TOKEN lets an MCP client or CI hand over a token without
+			// putting it on the command line, where every process can read it.
+			if tokenFlag == "" {
+				tokenFlag = os.Getenv("HERO_TOKEN")
+			}
 			if tokenFlag != "" {
 				tok = &auth.Token{
 					AccessToken: tokenFlag,
@@ -67,14 +81,7 @@ func newRootCmd() *cobra.Command {
 				}
 			}
 			deps.Token = tok
-			serverURL := build.ServerURL
-			if ws.Server != "" {
-				serverURL = ws.Server
-			}
-			if envURL := os.Getenv("HERO_API_URL"); envURL != "" {
-				serverURL = envURL
-			}
-			deps.Client = client.New(serverURL, build.AuthDomain, build.ClientID, tok)
+			deps.Client = client.New(deps.ServerURL, build.AuthDomain, build.ClientID, tok)
 			return nil
 		},
 	}
@@ -106,6 +113,7 @@ func newRootCmd() *cobra.Command {
 		domainsCmd(&deps),
 		secretsCmd(&deps),
 		tokensCmd(&deps),
+		mcpCmd(&deps),
 		teamsCmd(&deps),
 		versionCmd(),
 		validateCmd(),
@@ -113,7 +121,7 @@ func newRootCmd() *cobra.Command {
 		workspaceCmd(),
 	)
 
-	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token")
+	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token (or set HERO_TOKEN)")
 	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
 	return root

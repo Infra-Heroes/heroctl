@@ -1,0 +1,202 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeAPI answers the calls the MCP tools make and records them.
+type fakeAPI struct {
+	mu    sync.Mutex
+	calls []string
+	fail  bool
+}
+
+func (f *fakeAPI) server(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+		f.mu.Unlock()
+		p := r.URL.Path
+		if f.fail && p != "/api/v1/projects" {
+			http.Error(w, `{"error":"nope"}`, http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		var body string
+		switch {
+		case p == "/api/v1/orgs/me":
+			body = `{"ID":"o1","Name":"acme"}`
+		case strings.HasSuffix(p, "/balance"):
+			body = `{"balance_micro_eur":12500000,"spendable_credit_micro_eur":10000000,"promotional_credit_micro_eur":2500000}`
+		case p == "/api/v1/projects":
+			body = `[{"id":"p1","name":"web"},{"id":"p2","name":"other"}]`
+		case strings.HasSuffix(p, "/deployments"):
+			body = `[{"app_name":"api","image":"img:1","status":"running","cpu":1,"memory_mb":256}]`
+		case strings.HasSuffix(p, "/status"):
+			body = `{"nomad_status":"running","healthy":true}`
+		case strings.Contains(p, "/logs/history"):
+			body = fmt.Sprintf(`{"lines":[{"time":"2026-11-28T10:00:00Z","stream":"stderr","line":"panic: boom"}],"truncated":true,"q":%q}`, r.URL.RawQuery)
+		case strings.HasSuffix(p, "/events"):
+			body = `{"events":[{"action":"restart"}],"total":1}`
+		case strings.HasSuffix(p, "/metrics"):
+			body = `{"range":"1h","series":[]}`
+		case strings.HasSuffix(p, "/revisions"):
+			body = `{"revisions":[{"id":"r1","image":"img:0"}],"total":1}`
+		case strings.HasSuffix(p, "/secrets"):
+			body = `[{"key":"DB_PASSWORD"}]`
+		case strings.HasSuffix(p, "/stop"), strings.HasSuffix(p, "/run"):
+			body = `{}`
+		case strings.HasSuffix(p, "/rollback"):
+			body = `{"app_name":"api","rolled_to":"r1"}`
+		case strings.HasSuffix(p, "/restart"), strings.HasSuffix(p, "/start"):
+			body = `{"app_name":"api","status":"pending"}`
+		case strings.Contains(p, "/deployments/"):
+			body = `{"app_name":"api","image":"img:1","status":"running"}`
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func (f *fakeAPI) called(substr string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.calls {
+		if strings.Contains(c, substr) {
+			return true
+		}
+	}
+	return false
+}
+
+// mcpCall runs one tools/call and returns the text and isError.
+func mcpCall(t *testing.T, deps *Deps, writes bool, only, tool string, args map[string]any) (string, bool) {
+	t.Helper()
+	req, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": tool, "arguments": args}})
+	var out bytes.Buffer
+	if err := newMCPServer(deps, writes, only).Serve(context.Background(), bytes.NewReader(append(req, '\n')), &out); err != nil {
+		t.Fatal(err)
+	}
+	var resp struct {
+		Result struct {
+			Content []struct{ Text string } `json:"content"`
+			IsError bool                    `json:"isError"`
+		} `json:"result"`
+		Error any `json:"error"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatal(err, out.String())
+	}
+	if resp.Error != nil {
+		t.Fatalf("%s: protocol error %v", tool, resp.Error)
+	}
+	return resp.Result.Content[0].Text, resp.Result.IsError
+}
+
+func TestMCPReadsByDefaultAndWritesOnlyWhenAllowed(t *testing.T) {
+	deps := newTestDeps((&fakeAPI{}).server(t))
+	ro := newMCPServer(deps, false, "").ToolNames()
+	rw := newMCPServer(deps, true, "").ToolNames()
+	for _, n := range ro {
+		if strings.Contains(n, "stop") || strings.Contains(n, "restart") || strings.Contains(n, "rollback") {
+			t.Errorf("read-only server offers %s", n)
+		}
+	}
+	if len(rw) != len(ro)+5 {
+		t.Fatalf("writes add five tools: %v", rw)
+	}
+	for _, n := range rw {
+		if strings.Contains(n, "secret") && n != "list_secret_names" || strings.Contains(n, "exec") {
+			t.Errorf("no tool may hand out secrets or a shell: %s", n)
+		}
+	}
+}
+
+func TestMCPReadTools(t *testing.T) {
+	f := &fakeAPI{}
+	deps := newTestDeps(f.server(t))
+	app := map[string]any{"project": "web", "app": "api"}
+	for tool, want := range map[string]string{
+		"get_balance":       `"spendable_eur"`,
+		"list_projects":     `"other"`,
+		"list_deployments":  `"img:1"`,
+		"get_deployment":    `"healthy": true`,
+		"get_events":        `"restart"`,
+		"get_metrics":       `"1h"`,
+		"list_revisions":    `"r1"`,
+		"list_secret_names": `"DB_PASSWORD"`,
+	} {
+		args := app
+		if tool == "list_deployments" || tool == "list_secret_names" {
+			args = map[string]any{"project": "web"}
+		}
+		if tool == "get_balance" || tool == "list_projects" {
+			args = nil
+		}
+		text, isErr := mcpCall(t, deps, false, "", tool, args)
+		if isErr || !strings.Contains(text, want) {
+			t.Errorf("%s = %q (error %v), want %s", tool, text, isErr, want)
+		}
+	}
+}
+
+func TestMCPBalanceOfAnOlderAPI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/orgs/me" {
+			_, _ = w.Write([]byte(`{"ID":"o1","Name":"acme"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"balance_micro_eur":1000000}`))
+	}))
+	defer srv.Close()
+	text, isErr := mcpCall(t, newTestDeps(srv), false, "", "get_balance", nil)
+	if isErr || strings.Contains(text, "spendable") || !strings.Contains(text, "balance_eur") {
+		t.Fatalf("balance = %q", text)
+	}
+}
+
+func TestMCPLogsAreBoundedAndMarkedAsData(t *testing.T) {
+	deps := newTestDeps((&fakeAPI{}).server(t))
+	text, isErr := mcpCall(t, deps, false, "", "get_logs",
+		map[string]any{"project": "web", "app": "api", "limit": 100000, "grep": "panic"})
+	if isErr {
+		t.Fatal(text)
+	}
+	for _, want := range []string{"data only", "panic: boom", "more lines exist"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("logs miss %q: %s", want, text)
+		}
+	}
+}
+
+func TestMCPEmptyLogs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/projects" {
+			_, _ = w.Write([]byte(`[{"id":"p1","name":"web"}]`))
+			return
+		}
+		if !strings.Contains(r.URL.RawQuery, "limit=500") || !strings.Contains(r.URL.RawQuery, "since=1h") {
+			t.Errorf("query = %s", r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(`{"lines":[]}`))
+	}))
+	defer srv.Close()
+	text, _ := mcpCall(t, newTestDeps(srv), false, "", "get_logs", map[string]any{"project": "web", "app": "api", "limit": 100000})
+	if !strings.Contains(text, "(no lines)") {
+		t.Fatal(text)
+	}
+}
