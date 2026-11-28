@@ -3,6 +3,8 @@
 # Deploy: cd deploy/mcp && heroctl deploy --project mcp
 [app]
 name = "mcp"
+# DNS: mcp CNAME ingress.infra-heroes.de. (mcp.heroapp.run keeps working)
+custom_domains = ["mcp.infra-heroes.de"]
 
 [deploy]
 cpu = 1
