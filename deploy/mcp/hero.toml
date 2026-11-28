@@ -1,0 +1,15 @@
+# Hosted MCP server for AI agents (heroctl mcp --listen). Read-only tools;
+# each request acts with the caller's own token (Authorization: Bearer).
+# Deploy: cd deploy/mcp && heroctl deploy --project mcp
+[app]
+name = "mcp"
+
+[deploy]
+cpu = 1
+memory_mb = 256
+port = 8080
+health_path = "/healthz"
+scale_to_zero = true
+
+[env]
+HERO_API_URL = "https://api.infra-heroes.de"
