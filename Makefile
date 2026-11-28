@@ -4,6 +4,7 @@ GOFLAGS    ?=
 SERVER_URL  ?= $(or $(HERO_SERVER_URL),https://api.hero.example.com)
 AUTH_DOMAIN ?= $(or $(HERO_AUTH_DOMAIN),auth.example.com)
 CLIENT_ID   ?= $(HERO_CLIENT_ID)
+VERSION     ?= $(or $(HERO_VERSION),dev)
 
 GOLANGCI_LINT_VERSION := latest
 
@@ -18,7 +19,8 @@ build: ## Build the heroctl binary
 	$(GO) build $(GOFLAGS) -ldflags "\
 	  -X github.com/Infra-Heroes/heroctl/internal/build.ServerURL=$(SERVER_URL) \
 	  -X github.com/Infra-Heroes/heroctl/internal/build.AuthDomain=$(AUTH_DOMAIN) \
-	  -X github.com/Infra-Heroes/heroctl/internal/build.ClientID=$(CLIENT_ID)" \
+	  -X github.com/Infra-Heroes/heroctl/internal/build.ClientID=$(CLIENT_ID) \
+	  -X github.com/Infra-Heroes/heroctl/internal/build.Version=$(VERSION)" \
 	  -o $(BINARY) ./cmd/heroctl
 
 .PHONY: test
