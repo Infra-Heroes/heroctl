@@ -54,6 +54,11 @@ func newRootCmd() *cobra.Command {
 			}
 
 			var tok *auth.Token
+			// HERO_TOKEN lets an MCP client or CI hand over a token without
+			// putting it on the command line, where every process can read it.
+			if tokenFlag == "" {
+				tokenFlag = os.Getenv("HERO_TOKEN")
+			}
 			if tokenFlag != "" {
 				tok = &auth.Token{
 					AccessToken: tokenFlag,
@@ -106,6 +111,7 @@ func newRootCmd() *cobra.Command {
 		domainsCmd(&deps),
 		secretsCmd(&deps),
 		tokensCmd(&deps),
+		mcpCmd(&deps),
 		teamsCmd(&deps),
 		versionCmd(),
 		validateCmd(),
@@ -113,7 +119,7 @@ func newRootCmd() *cobra.Command {
 		workspaceCmd(),
 	)
 
-	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token")
+	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token (or set HERO_TOKEN)")
 	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
 	return root

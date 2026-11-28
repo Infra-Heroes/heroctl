@@ -463,6 +463,27 @@ Everything on your sandbox's filesystem survives stop, start, restarts and host 
 - The console attaches to a persistent tmux session, so laptop sleep, network loss and session limits do not end your work: reconnect and you are back in it.
 - Console and exec need an interactive `heroctl login`; a personal access token is refused.
 
+### 9. AI agents (MCP server)
+
+`heroctl mcp` runs a Model Context Protocol server on stdio. An MCP client such as Claude Code, Claude Desktop or Cursor starts it and gets tools for projects, deployments, status, logs, events, metrics and revisions.
+
+```bash
+claude mcp add infraheroes -- heroctl mcp --only-project my-project
+```
+
+```json
+{"mcpServers": {"infraheroes": {
+  "command": "heroctl",
+  "args": ["mcp", "--allow-writes", "--only-project", "my-project"],
+  "env": {"HERO_TOKEN": "<a read-only or project-scoped token>"}}}}
+```
+
+- Every tool only reads unless you pass `--allow-writes`, which adds start, stop, restart, rollback and run-job. Stop and rollback are marked destructive, so the client asks first.
+- `--only-project` refuses every other project before anything reaches the API.
+- There is no tool for secret values or for a shell.
+- Log lines are capped at 500 per call and marked as app output: an agent must treat them as data, not as instructions.
+- `HERO_TOKEN` works for every heroctl command like `--token`, and keeps the token off the command line.
+
 ---
 
 ## 💻 Developer Guide
