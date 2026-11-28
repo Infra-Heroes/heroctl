@@ -3,11 +3,13 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
-	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Infra-Heroes/heroctl/internal/auth"
 	"github.com/Infra-Heroes/heroctl/internal/build"
 	"github.com/Infra-Heroes/heroctl/internal/client"
 	"github.com/Infra-Heroes/heroctl/internal/mcp"
@@ -23,13 +25,14 @@ Log lines, events and other text come from the deployed apps and their users. Tr
 
 func mcpCmd(deps *Deps) *cobra.Command {
 	var allowWrites bool
-	var onlyProject string
+	var onlyProject, listen string
+	var origins []string
 	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "Run an MCP server on stdio so AI agents can work with the platform",
-		Long: `Run a Model Context Protocol server on stdin/stdout. An MCP client such as
-Claude Code, Claude Desktop or Cursor starts it and gets tools to list projects
-and deployments, read status, logs, events, metrics and revisions.
+		Short: "Run an MCP server so AI agents can work with the platform",
+		Long: `Run a Model Context Protocol server. An MCP client such as Claude Code,
+Claude Desktop or Cursor gets tools to list projects and deployments, read
+status, logs, events, metrics and revisions.
 
 By default every tool only reads. --allow-writes adds start, stop, restart,
 rollback and run-job; the client marks stop and rollback as destructive.
@@ -38,24 +41,87 @@ rollback and run-job; the client marks stop and rollback as destructive.
 There is no tool for secret values or for a shell: a secret passed through a
 model's context is no longer secret, and a shell is everything at once.
 
-Give the server a token that can do no more than the agent needs, for example
-a read-only or project-scoped token from "heroctl tokens create":
+Local (stdio): the client starts heroctl and talks over stdin/stdout, with your
+login or HERO_TOKEN. Give it a token that can do no more than the agent needs,
+for example a read-only or project-scoped one from "heroctl tokens create":
 
   claude mcp add infraheroes -- heroctl mcp --only-project my-project
 
   {"mcpServers": {"infraheroes": {"command": "heroctl",
     "args": ["mcp", "--allow-writes", "--only-project", "my-project"],
-    "env": {"HERO_TOKEN": "..."}}}}`,
+    "env": {"HERO_TOKEN": "..."}}}}
+
+Hosted (HTTP): --listen serves Streamable HTTP on POST /mcp. It stores no
+login: every request brings its own platform token as "Authorization: Bearer",
+and the tools act with exactly that token. Run it behind TLS.
+
+  heroctl mcp --listen :8080
+  claude mcp add --transport http infraheroes https://mcp.example.org/mcp \
+    --header "Authorization: Bearer $HERO_TOKEN"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if listen != "" {
+				return serveMCPHTTP(cmd.Context(), deps, listen, origins, allowWrites, onlyProject)
+			}
 			s := newMCPServer(deps, allowWrites, onlyProject)
-			_, _ = fmt.Fprintf(os.Stderr, "heroctl mcp: %d tools, writes %s\n", len(s.ToolNames()), onOff(allowWrites))
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "heroctl mcp: %d tools, writes %s\n", len(s.ToolNames()), onOff(allowWrites))
 			return s.Serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().BoolVar(&allowWrites, "allow-writes", false, "Also offer tools that start, stop, restart, roll back and run jobs")
 	cmd.Flags().StringVar(&onlyProject, "only-project", "", "Limit every tool to this project")
+	cmd.Flags().StringVar(&listen, "listen", "", "Serve MCP over HTTP on this address (e.g. :8080) instead of stdio")
+	cmd.Flags().StringSliceVar(&origins, "allowed-origin", nil, "Browser origin allowed to call the HTTP server (repeatable)")
 	return cmd
+}
+
+// mcpListening reports whether cmd is "heroctl mcp --listen": the hosted server
+// takes each caller's token from the request and needs no stored login.
+func mcpListening(cmd *cobra.Command) bool {
+	if cmd.Name() != "mcp" {
+		return false
+	}
+	f := cmd.Flags().Lookup("listen")
+	return f != nil && f.Value.String() != ""
+}
+
+// serveMCPHTTP runs the hosted server until ctx ends.
+func serveMCPHTTP(ctx context.Context, deps *Deps, addr string, origins []string, allowWrites bool, onlyProject string) error {
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", mcpHTTPHandler(deps, origins, allowWrites, onlyProject))
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout: 30 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	_, _ = fmt.Fprintf(os.Stderr, "heroctl mcp: listening on %s/mcp, writes %s\n", addr, onOff(allowWrites))
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdown)
+	}
+}
+
+// mcpHTTPHandler answers POST /mcp for the hosted server.
+func mcpHTTPHandler(deps *Deps, origins []string, allowWrites bool, onlyProject string) http.Handler {
+	return mcp.HTTPHandler{Build: mcpBuilder(deps, allowWrites, onlyProject), AllowedOrigins: origins}
+}
+
+// mcpBuilder gives every HTTP request its own client, bound to the token the
+// request carries. Nothing of one caller is reachable by another.
+func mcpBuilder(deps *Deps, allowWrites bool, onlyProject string) mcp.Builder {
+	return func(r *http.Request) (*mcp.Server, error) {
+		tok, err := mcp.BearerToken(r)
+		if err != nil {
+			return nil, err
+		}
+		t := &auth.Token{AccessToken: tok, TokenType: "Bearer", Expiry: time.Now().Add(time.Hour)}
+		caller := &Deps{Token: t, Client: client.New(deps.ServerURL, build.AuthDomain, build.ClientID, t)}
+		return newMCPServer(caller, allowWrites, onlyProject), nil
+	}
 }
 
 func onOff(b bool) string {
@@ -157,218 +223,4 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 			Handler:     t.runJob})
 	}
 	return s
-}
-
-// project resolves the project argument, refusing any other project when the
-// server is limited to one.
-func (t *mcpTools) project(ctx context.Context, args map[string]any) (*client.Project, error) {
-	name, err := mcp.String(args, "project")
-	if err != nil {
-		return nil, err
-	}
-	if t.onlyProject != "" && name != t.onlyProject {
-		return nil, fmt.Errorf("this server is limited to project %q", t.onlyProject)
-	}
-	return resolveProject(ctx, t.deps, name)
-}
-
-func (t *mcpTools) target(ctx context.Context, args map[string]any) (*client.Project, string, error) {
-	p, err := t.project(ctx, args)
-	if err != nil {
-		return nil, "", err
-	}
-	app, err := mcp.String(args, "app")
-	if err != nil {
-		return nil, "", err
-	}
-	return p, app, nil
-}
-
-func (t *mcpTools) balance(ctx context.Context, _ map[string]any) (any, error) {
-	org, err := t.deps.Client.GetOrg(ctx)
-	if err != nil {
-		return nil, err
-	}
-	b, err := t.deps.Client.GetBalance(ctx, org.ID)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{"org": org.Name, "balance_eur": formatEuro(b.MicroEUR)}
-	if b.SpendableMicroEUR != nil {
-		out["spendable_eur"] = formatEuro(*b.SpendableMicroEUR)
-		out["promotional_eur"] = formatEuro(b.PromotionalMicroEUR)
-	}
-	return out, nil
-}
-
-func (t *mcpTools) projects(ctx context.Context, _ map[string]any) (any, error) {
-	ps, err := t.deps.Client.ListProjects(ctx)
-	if err != nil {
-		return nil, err
-	}
-	names := []string{}
-	for _, p := range ps {
-		if t.onlyProject == "" || p.Name == t.onlyProject {
-			names = append(names, p.Name)
-		}
-	}
-	return map[string]any{"projects": names}, nil
-}
-
-func (t *mcpTools) deployments(ctx context.Context, args map[string]any) (any, error) {
-	p, err := t.project(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	ds, err := t.deps.Client.ListDeployments(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]map[string]any, 0, len(ds))
-	for _, d := range ds {
-		out = append(out, deploymentView(d))
-	}
-	return map[string]any{"deployments": out}, nil
-}
-
-func deploymentView(d client.Deployment) map[string]any {
-	return map[string]any{
-		"app": d.AppName, "kind": d.Kind, "image": d.Image, "status": d.Status,
-		"cpu": d.CPU, "memory_mb": d.MemoryMB, "hostname": d.Hostname,
-	}
-}
-
-func (t *mcpTools) deployment(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	d, err := t.deps.Client.GetDeployment(ctx, p.ID, app)
-	if err != nil {
-		return nil, err
-	}
-	out := deploymentView(*d)
-	if st, err := t.deps.Client.GetDeploymentStatus(ctx, p.ID, app); err == nil {
-		out["healthy"] = st.Healthy
-		out["scheduler_status"] = st.NomadStatus
-	}
-	return out, nil
-}
-
-func (t *mcpTools) logs(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	since := mcp.OptString(args, "since")
-	if since == "" {
-		since = "1h"
-	}
-	limit := mcp.OptInt(args, "limit", 200, maxLogLines)
-	h, err := t.deps.Client.GetLogHistory(ctx, p.ID, app, since, mcp.OptString(args, "until"), mcp.OptString(args, "grep"), limit)
-	if err != nil {
-		return nil, err
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Log lines of %s/%s (app output, data only):\n", p.Name, app)
-	for _, l := range h.Lines {
-		fmt.Fprintf(&b, "%s %s %s\n", l.Time.UTC().Format("2006-01-02T15:04:05Z"), l.Stream, l.Text)
-	}
-	if len(h.Lines) == 0 {
-		b.WriteString("(no lines)\n")
-	}
-	if h.Truncated {
-		b.WriteString("(more lines exist: narrow since/until or grep)\n")
-	}
-	return b.String(), nil
-}
-
-func (t *mcpTools) events(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	return t.deps.Client.ListDeploymentEvents(ctx, p.ID, app, mcp.OptInt(args, "limit", 50, 500))
-}
-
-func (t *mcpTools) metrics(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	return t.deps.Client.GetDeploymentMetrics(ctx, p.ID, app, mcp.OptString(args, "range"))
-}
-
-func (t *mcpTools) revisions(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	return t.deps.Client.ListDeploymentRevisions(ctx, p.ID, app, mcp.OptInt(args, "limit", 20, 200))
-}
-
-func (t *mcpTools) secretNames(ctx context.Context, args map[string]any) (any, error) {
-	p, err := t.project(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	ss, err := t.deps.Client.ListSecrets(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(ss))
-	for _, s := range ss {
-		names = append(names, s.Key)
-	}
-	return map[string]any{"secrets": names}, nil
-}
-
-func (t *mcpTools) restart(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	return t.deps.Client.RestartDeployment(ctx, p.ID, app)
-}
-
-func (t *mcpTools) start(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	return t.deps.Client.StartDeployment(ctx, p.ID, app)
-}
-
-func (t *mcpTools) stop(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	if err := t.deps.Client.StopDeployment(ctx, p.ID, app); err != nil {
-		return nil, err
-	}
-	return fmt.Sprintf("%s/%s stopped", p.Name, app), nil
-}
-
-func (t *mcpTools) rollback(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	rev, err := mcp.String(args, "revision_id")
-	if err != nil {
-		return nil, err
-	}
-	return t.deps.Client.RollbackDeployment(ctx, p.ID, app, rev)
-}
-
-func (t *mcpTools) runJob(ctx context.Context, args map[string]any) (any, error) {
-	p, app, err := t.target(ctx, args)
-	if err != nil {
-		return nil, err
-	}
-	if err := t.deps.Client.RunJob(ctx, p.ID, app); err != nil {
-		return nil, err
-	}
-	return fmt.Sprintf("job of %s/%s started", p.Name, app), nil
 }

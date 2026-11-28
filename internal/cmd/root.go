@@ -20,6 +20,8 @@ import (
 type Deps struct {
 	Token  *auth.Token
 	Client *client.Client
+	// ServerURL is the API address, set even for commands without a login.
+	ServerURL string
 }
 
 // Execute is the entry point called from main.
@@ -49,7 +51,14 @@ func newRootCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !needsAuth(cmd) {
+			deps.ServerURL = build.ServerURL
+			if ws.Server != "" {
+				deps.ServerURL = ws.Server
+			}
+			if envURL := os.Getenv("HERO_API_URL"); envURL != "" {
+				deps.ServerURL = envURL
+			}
+			if !needsAuth(cmd) || mcpListening(cmd) {
 				return nil
 			}
 
@@ -72,14 +81,7 @@ func newRootCmd() *cobra.Command {
 				}
 			}
 			deps.Token = tok
-			serverURL := build.ServerURL
-			if ws.Server != "" {
-				serverURL = ws.Server
-			}
-			if envURL := os.Getenv("HERO_API_URL"); envURL != "" {
-				serverURL = envURL
-			}
-			deps.Client = client.New(serverURL, build.AuthDomain, build.ClientID, tok)
+			deps.Client = client.New(deps.ServerURL, build.AuthDomain, build.ClientID, tok)
 			return nil
 		},
 	}
