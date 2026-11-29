@@ -191,6 +191,10 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 		Description: "Earlier versions of a deployment that rollback can return to.",
 		InputSchema: appSchema(map[string]any{"limit": map[string]any{"type": "integer", "description": "Most revisions (default 20)"}}),
 		Handler:     t.revisions})
+	s.Add(mcp.Tool{Name: "get_network", ReadOnly: true,
+		Description: "Whether a project can reach the internet (outbound traffic open or blocked, and by whom).",
+		InputSchema: schema(map[string]any{"project": proj}, "project"),
+		Handler:     t.network})
 	s.Add(mcp.Tool{Name: "list_secret_names", ReadOnly: true,
 		Description: "Names of a project's secrets. Values are never returned.",
 		InputSchema: schema(map[string]any{"project": proj}, "project"),

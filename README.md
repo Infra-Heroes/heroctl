@@ -463,7 +463,21 @@ Everything on your sandbox's filesystem survives stop, start, restarts and host 
 - The console attaches to a persistent tmux session, so laptop sleep, network loss and session limits do not end your work: reconnect and you are back in it.
 - Console and exec need an interactive `heroctl login`; a personal access token is refused.
 
-### 9. AI agents (MCP server)
+### 9. Outbound network
+
+All apps, databases and sandboxes of a project share one outbound network. You can cut it off, for example while an agent runs code you do not trust:
+
+```bash
+heroctl network show --project my-project
+heroctl network block-egress --project my-project   # nothing leaves the project
+heroctl network open-egress --project my-project
+```
+
+- Blocked means no connection from the project to the internet. Traffic inside the project, the platform's DNS and requests from the internet to public apps keep working.
+- For the other direction, keep an app off the internet with `private = true` in `hero.toml`.
+- The operator can block a project too. You cannot lift that block; `show` tells you.
+
+### 10. AI agents (MCP server)
 
 `heroctl mcp` runs a Model Context Protocol server on stdio. An MCP client such as Claude Code, Claude Desktop or Cursor starts it and gets tools for projects, deployments, status, logs, events, metrics and revisions.
 
