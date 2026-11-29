@@ -463,7 +463,28 @@ Everything on your sandbox's filesystem survives stop, start, restarts and host 
 - The console attaches to a persistent tmux session, so laptop sleep, network loss and session limits do not end your work: reconnect and you are back in it.
 - Console and exec need an interactive `heroctl login`; a personal access token is refused.
 
-### 9. AI agents (MCP server)
+### 9. Outbound network: allowed and denied destinations
+
+All apps, databases and sandboxes of a project share one outbound network. A list decides where it may connect:
+
+- `allow`: only the listed destinations (plus the platform's private ranges such as other services of the project)
+- `deny`: everything except the listed destinations
+- `off`: no list (it is kept for later)
+
+```bash
+heroctl network set --project my-project --mode allow --rule api.openai.com:443 --rule 10.0.0.0/8
+heroctl network add --project my-project pypi.org:443 files.pythonhosted.org:443
+heroctl network remove --project my-project 10.0.0.0/8
+heroctl network show --project my-project
+heroctl network set --project my-project --mode off
+```
+
+- A destination is an IP address, a network or a hostname, optionally with `:port` and `/tcp` or `/udp` (`1.1.1.1:53/udp`, `[2001:db8::/32]:443`).
+- Hostnames are looked up when the list is saved and every few minutes after; `show` lists the addresses. Services behind large CDNs change addresses often, so a hostname is a convenience, not a guarantee.
+- Requests from the internet to public apps are not affected. Keep an app off the internet with `private = true` in `hero.toml`.
+- The operator can block a project as a whole; `show` says so.
+
+### 10. AI agents (MCP server)
 
 `heroctl mcp` runs a Model Context Protocol server on stdio. An MCP client such as Claude Code, Claude Desktop or Cursor starts it and gets tools for projects, deployments, status, logs, events, metrics and revisions.
 

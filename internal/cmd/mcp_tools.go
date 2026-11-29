@@ -225,3 +225,11 @@ func (t *mcpTools) runJob(ctx context.Context, args map[string]any) (any, error)
 	}
 	return fmt.Sprintf("job of %s/%s started", p.Name, app), nil
 }
+
+func (t *mcpTools) network(ctx context.Context, args map[string]any) (any, error) {
+	p, err := t.project(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	return t.deps.Client.GetProjectEgress(ctx, p.ID)
+}
