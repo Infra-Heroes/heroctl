@@ -3,6 +3,28 @@
 Merged pull requests, grouped by week and kind. Written once a week by the changelog job
 (repository ci-images); edit by hand only to add what a title does not say.
 
+## 2026-W48 (2026-11-23 to 2026-11-29)
+
+### Breaking changes
+
+- mcp: Gehostete Instanz unter mcp.heroapp.run, Version im Image ([#89](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/89))
+- mcp: Adresse mcp.infra-heroes.de ([#90](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/90))
+- ci: Build-Argumente des Docker-Images als Map ([#91](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/91))
+- mcp: Gehosteter Server auf v1.20.2 ([#92](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/92))
+
+### Features
+
+- mcp: Heroctl mcp, ein MCP-Server fuer KI-Agenten ([#88](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/88))
+
+### Fixes
+
+- Klare Meldung, wenn ein Build ohne Auth-Einstellungen den Login nicht erneuern kann ([#85](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/85))
+- deps: Gorilla/websocket wegen GO-2026-6278 ([#86](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/86))
+
+### Dependencies
+
+- Update module golang.org/x/net to v0.63.0 ([#87](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/87))
+
 ## 2026-W47 (2026-11-16 to 2026-11-22)
 
 ### Breaking changes
