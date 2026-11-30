@@ -570,6 +570,7 @@ type PAT struct {
 	ExpiresAt  *string `json:"expires_at"`
 	Expired    bool    `json:"expired"`
 	ProjectID  *string `json:"project_id"`
+	Agent      *string `json:"agent"`
 }
 
 // PATCreated represents a newly created PAT, containing the raw token.
@@ -581,6 +582,7 @@ type PATCreated struct {
 	CreatedAt string  `json:"created_at"`
 	ExpiresAt *string `json:"expires_at"`
 	ProjectID *string `json:"project_id"`
+	Agent     *string `json:"agent"`
 }
 
 // PATOptions narrows a new token: an end date in days (0: none) and a
@@ -588,6 +590,9 @@ type PATCreated struct {
 type PATOptions struct {
 	ExpiresInDays int
 	ProjectID     string
+	// Agent makes it an agent token: short-lived, never scope all, named in
+	// the audit log and revocable with RevokeAgentTokens.
+	Agent string
 }
 
 // CreatePAT creates a new Personal Access Token.
@@ -600,9 +605,22 @@ func (c *Client) CreatePAT(ctx context.Context, name, scope string, opts ...PATO
 		if opts[0].ProjectID != "" {
 			body["project_id"] = opts[0].ProjectID
 		}
+		if opts[0].Agent != "" {
+			body["agent"] = opts[0].Agent
+		}
 	}
 	var out PATCreated
 	return &out, c.do(ctx, http.MethodPost, "/api/v1/tokens", body, &out)
+}
+
+// RevokeAgentTokens deletes every token the caller handed to one agent and
+// returns how many there were.
+func (c *Client) RevokeAgentTokens(ctx context.Context, agent string) (int, error) {
+	var out struct {
+		Revoked int `json:"revoked"`
+	}
+	err := c.do(ctx, http.MethodDelete, "/api/v1/tokens/agents/"+url.PathEscape(agent), nil, &out)
+	return out.Revoked, err
 }
 
 // TransferOwnership hands the organisation to another member; the caller,

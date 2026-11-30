@@ -137,8 +137,11 @@ func (c *Client) ResizeVolume(ctx context.Context, projectID, volumeID string, s
 
 // AuditEntry is one recorded action in the organisation.
 type AuditEntry struct {
-	Action    string `json:"action"`
-	Actor     string `json:"actor"`
+	Action string `json:"action"`
+	Actor  string `json:"actor"`
+	// Agent names the AI agent whose token made the call; Actor is then the
+	// person it acts for.
+	Agent     string `json:"agent"`
 	Target    string `json:"target"`
 	Detail    string `json:"detail"`
 	CreatedAt string `json:"created_at"`

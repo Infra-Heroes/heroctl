@@ -526,6 +526,17 @@ claude mcp add --transport http infraheroes https://mcp.infra-heroes.de/mcp \
   --header "Authorization: Bearer $HERO_TOKEN"
 ```
 
+**Agent tokens.** Give each agent a token of its own:
+
+```bash
+heroctl tokens create --name claude --agent claude-code --scope read --project my-project
+heroctl tokens list                         # AGENT column
+heroctl tokens revoke-agent claude-code     # every token of that agent stops at once
+```
+
+- An agent token lives one day unless `--expires` says otherwise, 30 days at most, and never has scope `all`.
+- The audit log (`heroctl audit`) shows its calls as `agent claude-code for <you>`.
+
 ---
 
 ## 💻 Developer Guide

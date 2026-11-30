@@ -20,6 +20,7 @@ func tokensCmd(deps *Deps) *cobra.Command {
 		tokensCreateCmd(deps),
 		tokensListCmd(deps),
 		tokensDeleteCmd(deps),
+		tokensRevokeAgentCmd(deps),
 	)
 
 	return cmd
@@ -30,11 +31,20 @@ func tokensCreateCmd(deps *Deps) *cobra.Command {
 	var scope string
 	var expires int
 	var project string
+	var agent string
 
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a new personal access token",
-		Args:  cobra.NoArgs,
+		Long: `Create a new personal access token.
+
+With --agent it becomes an agent token for an AI agent: it lives a day unless
+--expires says otherwise (30 at most), cannot have scope all, the audit log
+names the agent next to you, and "heroctl tokens revoke-agent NAME" stops all
+of that agent's tokens at once.`,
+		Example: `  heroctl tokens create --name ci --scope deploy --project web
+  heroctl tokens create --name claude --agent claude-code --scope read --project web`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 
@@ -44,7 +54,15 @@ func tokensCreateCmd(deps *Deps) *cobra.Command {
 			if expires < 0 || expires > 3650 {
 				return fmt.Errorf("--expires must be between 1 and 3650 days, or 0 for no end date")
 			}
-			opts := client.PATOptions{ExpiresInDays: expires}
+			if agent != "" {
+				if scope == "all" {
+					return fmt.Errorf("an agent token cannot have scope all: use --scope read or deploy")
+				}
+				if expires > 30 {
+					return fmt.Errorf("an agent token lives at most 30 days")
+				}
+			}
+			opts := client.PATOptions{ExpiresInDays: expires, Agent: agent}
 			if project != "" {
 				p, err := resolveProject(ctx, deps, project)
 				if err != nil {
@@ -62,6 +80,9 @@ func tokensCreateCmd(deps *Deps) *cobra.Command {
 			fmt.Printf("ID:      %s\n", pat.ID)
 			fmt.Printf("Name:    %s\n", pat.Name)
 			fmt.Printf("Scope:   %s\n", pat.Scope)
+			if pat.Agent != nil {
+				fmt.Printf("Agent:   %s (revoke all of its tokens: heroctl tokens revoke-agent %s)\n", *pat.Agent, *pat.Agent)
+			}
 			if project != "" {
 				fmt.Printf("Project: %s (this token reaches no other project)\n", project)
 			}
@@ -76,6 +97,7 @@ func tokensCreateCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&scope, "scope", "deploy", "What the token may do: deploy (a pipeline), read (look, never change) or all")
 	cmd.Flags().IntVar(&expires, "expires", 0, "Days until the token stops working (0: no end date)")
 	cmd.Flags().StringVar(&project, "project", "", "Hold the token to this project; it reaches no other")
+	cmd.Flags().StringVar(&agent, "agent", "", "Make it an agent token for this AI agent (lowercase name, e.g. claude-code)")
 	_ = cmd.MarkFlagRequired("name")
 
 	return cmd
@@ -108,7 +130,7 @@ func tokensListCmd(deps *Deps) *cobra.Command {
 			}
 
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "ID\tNAME\tSCOPE\tPROJECT\tEXPIRES\tLAST USED")
+			_, _ = fmt.Fprintln(w, "ID\tNAME\tAGENT\tSCOPE\tPROJECT\tEXPIRES\tLAST USED")
 			for _, pat := range pats {
 				lastUsed := "never"
 				if pat.LastUsedAt != "" {
@@ -125,7 +147,11 @@ func tokensListCmd(deps *Deps) *cobra.Command {
 				if pat.Expired {
 					expiry = "EXPIRED"
 				}
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", pat.ID, pat.Name, pat.Scope, project, expiry, lastUsed)
+				agentName := "-"
+				if pat.Agent != nil {
+					agentName = *pat.Agent
+				}
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", pat.ID, pat.Name, agentName, pat.Scope, project, expiry, lastUsed)
 			}
 			return w.Flush()
 		},
@@ -153,6 +179,22 @@ func tokensDeleteCmd(deps *Deps) *cobra.Command {
 	}
 
 	return cmd
+}
+
+func tokensRevokeAgentCmd(deps *Deps) *cobra.Command {
+	return &cobra.Command{
+		Use:   "revoke-agent <agent>",
+		Short: "Revoke every token you handed to one AI agent",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			n, err := deps.Client.RevokeAgentTokens(cmd.Context(), args[0])
+			if err != nil {
+				return fmt.Errorf("revoke agent tokens: %w", err)
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Revoked %d tokens of agent %s.\n", n, args[0])
+			return nil
+		},
+	}
 }
 
 // expiryText: the date a token stops working, or that it does not.

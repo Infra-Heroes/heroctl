@@ -211,7 +211,11 @@ about what changed and are left out; --all shows them as well.`,
 			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "WHEN\tACTION\tBY\tTARGET\tDETAIL")
 			for _, e := range entries {
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", when(e.CreatedAt), e.Action, dash(e.Actor), dash(e.Target), dash(e.Detail))
+				by := dash(e.Actor)
+				if e.Agent != "" {
+					by = fmt.Sprintf("agent %s for %s", e.Agent, by)
+				}
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", when(e.CreatedAt), e.Action, by, dash(e.Target), dash(e.Detail))
 			}
 			return tw.Flush()
 		},
