@@ -98,3 +98,20 @@ func TestNeedsAuthHiddenCompletionCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	for _, flag := range []string{"--version", "-v"} {
+		root := newRootCmd()
+		var out strings.Builder
+		root.SetOut(&out)
+		root.SetArgs([]string{flag})
+		// No login, no server: the flag is answered before anything else runs.
+		t.Setenv("HERO_API_URL", "http://127.0.0.1:1")
+		if err := root.Execute(); err != nil {
+			t.Fatalf("%s: %v", flag, err)
+		}
+		if !strings.HasPrefix(out.String(), "heroctl ") || strings.Count(out.String(), "\n") != 1 {
+			t.Fatalf("%s printed %q", flag, out.String())
+		}
+	}
+}

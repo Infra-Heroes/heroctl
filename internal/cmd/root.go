@@ -42,8 +42,11 @@ func newRootCmd() *cobra.Command {
 	var workspaceFlag string
 
 	root := &cobra.Command{
-		Use:           "heroctl",
-		Short:         "heroctl — CLI for the hero PaaS",
+		Use:   "heroctl",
+		Short: "heroctl — CLI for the hero PaaS",
+		// --version and -v print the same line as "heroctl version". Cobra
+		// answers the flag before PersistentPreRunE, so it needs no login.
+		Version:       build.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -125,6 +128,7 @@ func newRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token (or set HERO_TOKEN)")
 	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
+	root.SetVersionTemplate("heroctl {{.Version}}\n")
 	return root
 }
 
