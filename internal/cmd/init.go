@@ -14,9 +14,17 @@ import (
 	"github.com/Infra-Heroes/heroctl/internal/toml"
 )
 
-// heroctl init writes a new repository's starting files: everything a deployable app
-// needs next to its code, so a first deploy is `heroctl deploy` and nothing more.
+// heroctl init writes a starter app for an existing Infra-Heroes project: everything a
+// deployable app needs next to its code. The project is chosen with --project; it only
+// shapes the printed instructions, the README and the GitHub workflows, and is never
+// stored (hero.toml has no project key). Without it the starter has no workflows and
+// the instructions use a <project> placeholder.
 // It never talks to the API and never overwrites a file that is already there.
+
+// initNoWorkspaceProject marks a command whose --project must not be filled from the
+// active workspace: the project of a starter is written into files, so only an explicit
+// choice may end up there.
+const initNoWorkspaceProject = "heroctl/no-workspace-project"
 
 var initNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$|^[a-z0-9]$`)
 
@@ -158,35 +166,57 @@ health_path = "/healthz"
 LOG_LEVEL = "info"
 `
 
-const initReadme = `# @NAME@
+const initReadmeRun = `# @NAME@
 
-Deployed on Infra-Heroes.
+A starter app for Infra-Heroes.
 
 ## Run it
 
 ` + "```" + `bash
 heroctl login
-heroctl deploy
+heroctl deploy --project @PROJECT@
 ` + "```" + `
 
-` + "`hero.toml`" + ` describes the deployment: size, port, health check, environment and secrets.
+@PROJECTNOTE@` + "`hero.toml`" + ` describes the deployment: size, port, health check, environment and secrets.
 Check it with ` + "`heroctl validate`" + `.
 
 ## Deploy from CI
 
+`
+
+// With a project the workflows are already in .github/workflows, so only the deploy
+// token and the repository secret are missing; `heroctl ci github` would refuse to
+// overwrite them.
+const initReadmeCIWorkflows = `The workflows in ` + "`.github/workflows`" + ` deploy to the project ` + "`@PROJECT@`" + ` on every push to
+` + "`main`" + ` and give pull requests a preview. They need a deploy token as the repository secret
+` + "`HERO_TOKEN`" + `:
+
 ` + "```" + `bash
-heroctl ci github --project @NAME@ --preview --set-secret
+heroctl tokens create --name github --scope deploy --project @PROJECT@
+gh secret set HERO_TOKEN
+` + "```" + `
+`
+
+const initReadmeCINoWorkflows = `This starter has no workflows yet. Write them for your project, then follow the two steps
+it prints to create the deploy token and the repository secret ` + "`HERO_TOKEN`" + `:
+
+` + "```" + `bash
+heroctl ci github --project <project> --preview
 ` + "```" + `
 
-(The workflows are already in ` + "`.github/workflows`" + `; this creates the deploy token and the
-repository secret ` + "`HERO_TOKEN`" + `.)
+(Add ` + "`--set-secret`" + ` to create the token and set the secret in one step; it needs ` + "`gh`" + `.)
+`
 
+const initReadmeDevelop = `
 ## Develop
 
 ` + "```" + `bash
 pre-commit install
 ` + "```" + `
 `
+
+// initProjectNote explains the <project> placeholder of a starter without a project.
+const initProjectNote = "`<project>` is the name of an existing Infra-Heroes project (list yours with\n`heroctl projects list`).\n\n"
 
 const initPreCommit = `repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -213,26 +243,34 @@ const initGitignore = `.env
 `
 
 func initCmd() *cobra.Command {
-	var name, lang string
+	var name, lang, project string
 	var force, noGit bool
 
 	cmd := &cobra.Command{
-		Use:   "init [directory]",
-		Short: "Create a new app repository with everything it needs",
-		Long: `Writes the starting files of a deployable app into a directory (default: the current one):
+		Use:         "init [directory]",
+		Short:       "Create a starter app: hero.toml, Dockerfile and a hello-world server",
+		Annotations: map[string]string{initNoWorkspaceProject: "true"},
+		Long: `Creates a starter app in a directory (default: the current one), ready for its first deploy
+to an existing Infra-Heroes project:
 
   hero.toml                      the deployment: size, port, health check, environment
   Dockerfile, .dockerignore      a small image for the chosen language
   a hello-world server           with /healthz, standard library only
   README.md                      how to deploy and develop
   .pre-commit-config.yaml        whitespace, YAML/TOML, private-key and Dockerfile checks
-  .github/workflows/deploy.yml   deploy on push, and preview.yml for pull requests
   .gitignore
+  .github/workflows/             with --project: deploy.yml (deploy on push) and preview.yml
+                                 (pull requests), both targeting that project
 
 and runs git init unless it is already a repository. Existing files are never overwritten
-unless you pass --force. Nothing is sent anywhere.
+unless you pass --force. Nothing is sent anywhere; the project is not stored, it only
+appears in the printed instructions, the README and the workflows. Without --project the
+instructions say <project>, and "heroctl ci github --project <project> --preview" writes
+the workflows later. Languages: static, go, node, python.
 
-  heroctl init my-app --lang go
+Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate), not init.
+
+  heroctl init my-app --lang go --project my-project
   heroctl init --lang python          in the current directory`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -255,7 +293,11 @@ unless you pass --force. Nothing is sent anywhere.
 				return fmt.Errorf("--lang %q is not one of: %s", lang, strings.Join(initLanguages(), ", "))
 			}
 
-			files := initFiles(name, tmpl)
+			if project != "" && !ciProjectRe.MatchString(project) {
+				return fmt.Errorf("--project %q is not a project name (letters, digits, '.', '_' and '-')", project)
+			}
+
+			files := initFiles(name, project, tmpl)
 			// The generated hero.toml has to be one the CLI itself accepts.
 			if _, err := toml.Parse(strings.NewReader(files["hero.toml"])); err != nil {
 				return fmt.Errorf("internal error: the generated hero.toml is invalid: %w", err)
@@ -281,10 +323,17 @@ unless you pass --force. Nothing is sent anywhere.
 			sort.Strings(names)
 			for _, rel := range names {
 				path := filepath.Join(abs, rel)
-				if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+				// The files are copied into the app's image and read there by a non-root
+				// user (nginx, USER node, USER app), so they must be world-readable.
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- starter directories must be traversable by the image's non-root user
 					return err
 				}
-				if err := os.WriteFile(path, []byte(files[rel]), 0o600); err != nil {
+				if err := os.WriteFile(path, []byte(files[rel]), 0o644); err != nil { // #nosec G306 -- starter source files must be readable by the image's non-root user
+					return err
+				}
+				// WriteFile keeps the mode of a file that exists (--force) and applies the
+				// umask to a new one; set the mode itself so both end up 0644.
+				if err := os.Chmod(path, 0o644); err != nil { // #nosec G302 -- starter source files must be readable by the image's non-root user
 					return err
 				}
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Wrote %s\n", rel)
@@ -304,11 +353,22 @@ unless you pass --force. Nothing is sent anywhere.
 				}
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "\nNext:\n  cd %s\n  heroctl login\n  heroctl deploy\n", dir)
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintln(out, "\nNext:")
+			if dir != "." {
+				_, _ = fmt.Fprintf(out, "  cd %s\n", dir)
+			}
+			if project == "" {
+				_, _ = fmt.Fprint(out, "  heroctl login\n  heroctl deploy --project <project>\n\n")
+				_, _ = fmt.Fprint(out, "<project> is the name of an existing Infra-Heroes project (see: heroctl projects list).\n")
+			} else {
+				_, _ = fmt.Fprintf(out, "  heroctl login\n  heroctl deploy --project %s\n", project)
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "App name (default: the directory name)")
+	cmd.Flags().StringVar(&project, "project", "", "Existing Infra-Heroes project the app deploys to; used in the instructions, README and GitHub workflows only (default: none, no workflows)")
 	cmd.Flags().StringVar(&lang, "lang", "static", "Language of the starter app: "+strings.Join(initLanguages(), ", "))
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite files that exist already")
 	cmd.Flags().BoolVar(&noGit, "no-git", false, "Do not run git init")
@@ -348,21 +408,35 @@ func initSafeName(base string) string {
 	return name
 }
 
-// initFiles is every file of a new repository, by relative path.
-func initFiles(name string, t initTemplate) map[string]string {
+// initFiles is every file of a starter app, by relative path. The project, when given,
+// must already be valid (ciProjectRe): it goes straight into the workflow YAML. Without
+// one there are no workflow files.
+func initFiles(name, project string, t initTemplate) map[string]string {
 	fill := strings.NewReplacer("@NAME@", name, "@PORT@", fmt.Sprint(t.port))
 	files := map[string]string{
 		"hero.toml":               fill.Replace(initHeroToml),
 		"Dockerfile":              t.dockerfile,
 		".dockerignore":           t.ignore,
 		".gitignore":              initGitignore,
-		"README.md":               fill.Replace(initReadme),
+		"README.md":               fill.Replace(initReadmeFor(project)),
 		".pre-commit-config.yaml": initPreCommit,
-		filepath.Join(".github", "workflows", "deploy.yml"):  ciWorkflow(deployWorkflow, name, "main", ""),
-		filepath.Join(".github", "workflows", "preview.yml"): ciWorkflow(previewWorkflow, name, "main", ""),
+	}
+	if project != "" {
+		files[filepath.Join(".github", "workflows", "deploy.yml")] = ciWorkflow(deployWorkflow, project, "main", "")
+		files[filepath.Join(".github", "workflows", "preview.yml")] = ciWorkflow(previewWorkflow, project, "main", "")
 	}
 	for rel, content := range t.source {
 		files[rel] = fill.Replace(content)
 	}
 	return files
+}
+
+// initReadmeFor is the README with @NAME@ still to fill in.
+func initReadmeFor(project string) string {
+	if project == "" {
+		return strings.NewReplacer("@PROJECT@", "<project>", "@PROJECTNOTE@", initProjectNote).
+			Replace(initReadmeRun + initReadmeCINoWorkflows + initReadmeDevelop)
+	}
+	return strings.NewReplacer("@PROJECT@", project, "@PROJECTNOTE@", "").
+		Replace(initReadmeRun + initReadmeCIWorkflows + initReadmeDevelop)
 }

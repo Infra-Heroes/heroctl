@@ -40,6 +40,21 @@ curl -sL https://infra-heroes.de/install.sh | bash
 
 Deploying your application to the Infra-Heroes cloud is effortless.
 
+**Starting from scratch?** `heroctl init my-app --project my-project` creates a starter app (static, Go, Node or Python via `--lang`) with its `hero.toml`, Dockerfile and a README, and prints the commands for its first deploy. `my-project` is the name of an existing project (`heroctl projects list`); without `--project` the instructions say `<project>` and no GitHub workflows are written.
+
+**Bringing an existing app?** You need two files in its root. A `Dockerfile` that starts your app, and a `hero.toml`:
+```toml
+[app]
+name = "my-app"
+
+[deploy]
+cpu = 1
+memory_mb = 256
+port = 8080
+health_path = "/healthz"
+```
+Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-project` (step 3).
+
 1. **Login to your account**:
    ```bash
    heroctl login
