@@ -123,3 +123,31 @@ steps:
         VERSION: ${CI_COMMIT_TAG:-dev}
       build_args_from_env:
         - CLIENT_ID
+
+  # The hosted MCP server (mcp.infra-heroes.de) runs the released heroctl.
+  # It used to need a version PR and a manual "heroctl deploy" after every
+  # release; a merged PR alone left it on the old version. Now each release
+  # tag redeploys it with the image docker-gitea just pushed. Needs the repo
+  # trusted for volumes (agent's own rootless Podman socket, as hero-platform).
+  deploy-mcp:
+    image: golang:1.27-alpine
+    depends_on: [docker-gitea]
+    volumes:
+      - /run/user/3002/podman/podman.sock:/var/run/docker.sock
+    environment:
+      HERO_API_URL: "https://api.infra-heroes.de"
+      HERO_TOKEN:
+        from_secret: hero_token
+      GITEA_USER:
+        from_secret: gitea_user
+      GITEA_TOKEN:
+        from_secret: gitea_token
+    commands:
+      - apk add --no-cache docker-cli
+      - CGO_ENABLED=0 go build -o /usr/local/bin/heroctl ./cmd/heroctl
+      - printenv GITEA_TOKEN | docker login git.infra-heroes.de --username "$GITEA_USER" --password-stdin
+      - sed -i "s#^FROM git.infra-heroes.de/infraheroes/heroctl:.*#FROM git.infra-heroes.de/infraheroes/heroctl:${CI_COMMIT_TAG}#" deploy/mcp/Dockerfile
+      - cd deploy/mcp && heroctl deploy --project mcp --yes
+    when:
+      - event: tag
+        ref: refs/tags/v*
