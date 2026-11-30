@@ -1,6 +1,7 @@
 # Hosted MCP server for AI agents (heroctl mcp --listen). Read-only tools;
 # each request acts with the caller's own token (Authorization: Bearer).
-# Deploy: cd deploy/mcp && heroctl deploy --project mcp
+# Deployed by the deploy-mcp CI step on every release tag (by hand:
+# cd deploy/mcp && heroctl deploy --project mcp)
 [app]
 name = "mcp"
 # DNS: mcp CNAME ingress.infra-heroes.de. (mcp.heroapp.run keeps working)
@@ -11,7 +12,10 @@ cpu = 1
 memory_mb = 256
 port = 8080
 health_path = "/healthz"
-scale_to_zero = true
+# Always on: the scale-to-zero wakeup router in front of hero-api skips every
+# host under infra-heroes.de, so a sleeping mcp.infra-heroes.de answered 503
+# until somebody started it by hand. Agents call it at any hour.
+scale_to_zero = false
 
 [env]
 HERO_API_URL = "https://api.infra-heroes.de"
