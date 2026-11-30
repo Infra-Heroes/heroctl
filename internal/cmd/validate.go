@@ -42,6 +42,9 @@ func validateCmd() *cobra.Command {
 			for _, w := range cfg.Warnings {
 				fmt.Fprintf(os.Stderr, "Warning: %s: %s\n", fileName, w)
 			}
+			if _, err := networkRules(cfg.Network); err != nil {
+				return fmt.Errorf("validation failed for %s:\n%w", fileName, err)
+			}
 
 			fmt.Printf("✅ %s is valid.\n", fileName)
 			return nil
