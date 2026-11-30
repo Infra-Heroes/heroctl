@@ -484,6 +484,18 @@ heroctl network set --project my-project --mode off
 - Requests from the internet to public apps are not affected. Keep an app off the internet with `private = true` in `hero.toml`.
 - The operator can block a project as a whole; `show` says so.
 
+The list can also live in `hero.toml`; `heroctl deploy` sets it before it builds, and `heroctl validate` checks it:
+
+```toml
+[network]
+mode = "allow"
+rules = ["api.openai.com:443", "pypi.org:443", "10.0.0.0/8"]
+```
+
+- The list belongs to the project, not the app. The last deploy with a `[network]` section wins, and `deploy` warns when it replaces a different list.
+- Without a `[network]` section the list is left as it is. A preview deploy (`--preview`) never changes it.
+- A list the platform refuses (a hostname that does not resolve, say) stops the deploy before anything is built.
+
 ### 10. AI agents (MCP server)
 
 `heroctl mcp` runs a Model Context Protocol server on stdio. An MCP client such as Claude Code, Claude Desktop or Cursor starts it and gets tools for projects, deployments, status, logs, events, metrics and revisions.

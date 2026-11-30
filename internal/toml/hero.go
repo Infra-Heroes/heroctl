@@ -26,6 +26,11 @@ type HeroConfig struct {
 	Databases []DatabaseConfig `toml:"databases"`
 	// Jobs run a command of the app's image on a schedule.
 	Jobs []JobConfig `toml:"jobs"`
+	// Network sets the project's outbound list on deploy. It belongs to the
+	// project, not the app: every app in the project shares it, and the last
+	// deploy that carries a [network] section wins. Without the section the
+	// list is left as it is.
+	Network *NetworkConfig `toml:"network"`
 
 	// Warnings lists keys that were set but are not known. They are not an error
 	// (an older heroctl must still read a newer file), but a key that is silently
@@ -84,6 +89,40 @@ func (d DatabaseConfig) VersionString() string {
 		return strconv.FormatFloat(v, 'f', -1, 64)
 	}
 	return fmt.Sprint(d.Version)
+}
+
+// NetworkConfig is the [network] section: a mode and a list of destinations.
+type NetworkConfig struct {
+	// Mode is allow (only the rules), deny (everything but the rules) or off.
+	Mode string `toml:"mode"`
+	// Rules are "target[:port][/tcp|/udp]"; heroctl checks their form, the
+	// platform resolves hostnames.
+	Rules []string `toml:"rules"`
+}
+
+// MaxNetworkRules matches the platform's limit.
+const MaxNetworkRules = 100
+
+func validateNetwork(n *NetworkConfig) error {
+	if n == nil {
+		return nil
+	}
+	switch n.Mode {
+	case "allow", "deny", "off":
+	case "":
+		return fmt.Errorf("hero.toml: [network] mode is required: allow, deny or off")
+	default:
+		return fmt.Errorf("hero.toml: [network] mode must be allow, deny or off (got %q)", n.Mode)
+	}
+	if len(n.Rules) > MaxNetworkRules {
+		return fmt.Errorf("hero.toml: [network] has %d rules, at most %d are allowed", len(n.Rules), MaxNetworkRules)
+	}
+	for i, r := range n.Rules {
+		if strings.TrimSpace(r) == "" {
+			return fmt.Errorf("hero.toml: [network] rules[%d] is empty", i)
+		}
+	}
+	return nil
 }
 
 // VolumeConfig declares a volume attachment for a deployment.
@@ -208,6 +247,9 @@ func Parse(r io.Reader) (*HeroConfig, error) {
 	}
 
 	if err := validateJobs(cfg.App.Name, cfg.Jobs); err != nil {
+		return nil, err
+	}
+	if err := validateNetwork(cfg.Network); err != nil {
 		return nil, err
 	}
 

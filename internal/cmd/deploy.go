@@ -144,6 +144,16 @@ real one: for the duration of a pull request. See "heroctl preview --help".
 			if err := validateLabels(heroCfg.Labels); err != nil {
 				return fmt.Errorf("hero.toml [labels]: %w", err)
 			}
+			netRules, err := networkRules(heroCfg.Network)
+			if err != nil {
+				return err
+			}
+			if preview != "" && heroCfg.Network != nil {
+				// A preview shares the project with the real app; it must not
+				// rewrite the project's outbound list.
+				fmt.Fprintf(os.Stderr, "Preview: [network] is left out; the project's list stays as it is\n")
+				heroCfg.Network = nil
+			}
 
 			if len(heroCfg.App.CustomDomains) > 0 {
 				if heroCfg.Labels == nil {
@@ -166,6 +176,11 @@ real one: for the duration of a pull request. See "heroctl preview --help".
 			// 3. Find project by name.
 			project, err := resolveProject(ctx, deps, projectName)
 			if err != nil {
+				return err
+			}
+			// Before the build: an app that starts under the new list never runs
+			// without it, and a list the platform refuses stops the deploy early.
+			if err := applyNetwork(ctx, deps, cmd.ErrOrStderr(), project.ID, project.Name, heroCfg.Network, netRules); err != nil {
 				return err
 			}
 

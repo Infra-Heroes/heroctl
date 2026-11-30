@@ -323,3 +323,29 @@ func TestParse_JobsRefuseWhatWouldFailLate(t *testing.T) {
 		}
 	}
 }
+
+func TestParseNetwork(t *testing.T) {
+	base := "[app]\nname = \"web\"\n[deploy]\nhealth_path = \"/\"\n"
+	cfg, err := Parse(strings.NewReader(base))
+	if err != nil || cfg.Network != nil {
+		t.Fatalf("no section: %+v %v", cfg.Network, err)
+	}
+	cfg, err = Parse(strings.NewReader(base + "[network]\nmode = \"allow\"\nrules = [\"api.example.org:443\", \"10.0.0.0/8\"]\n"))
+	if err != nil || cfg.Network.Mode != "allow" || len(cfg.Network.Rules) != 2 || len(cfg.Warnings) != 0 {
+		t.Fatalf("allow: %+v %v %v", cfg.Network, err, cfg.Warnings)
+	}
+	many := make([]string, MaxNetworkRules+1)
+	for i := range many {
+		many[i] = "\"10.0.0.1\""
+	}
+	for name, body := range map[string]string{
+		"no mode":  "[network]\nrules = [\"10.0.0.0/8\"]\n",
+		"bad mode": "[network]\nmode = \"block\"\n",
+		"empty":    "[network]\nmode = \"deny\"\nrules = [\" \"]\n",
+		"too many": "[network]\nmode = \"deny\"\nrules = [" + strings.Join(many, ",") + "]\n",
+	} {
+		if _, err := Parse(strings.NewReader(base + body)); err == nil || !strings.Contains(err.Error(), "[network]") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
