@@ -165,7 +165,7 @@ func needsAuth(cmd *cobra.Command) bool {
 
 // activateWorkspace picks the workspace for this command, points the token
 // store at its login and fills --project from it when the command has that flag
-// and it was not given.
+// and it was not given (except for commands marked with initNoWorkspaceProject).
 func activateWorkspace(cmd *cobra.Command, flag string) (workspace.Workspace, error) {
 	// The workspace commands manage the choice themselves; a stale one must not
 	// stop somebody from fixing it.
@@ -187,7 +187,8 @@ func activateWorkspace(cmd *cobra.Command, flag string) (workspace.Workspace, er
 		return workspace.Workspace{}, err
 	}
 	auth.UseWorkspace(name)
-	if ws.Project != "" {
+	// init writes the project into files, so it takes only an explicit --project.
+	if ws.Project != "" && cmd.Annotations[initNoWorkspaceProject] == "" {
 		if pf := cmd.Flags().Lookup("project"); pf != nil && !pf.Changed {
 			if err := pf.Value.Set(ws.Project); err != nil {
 				return workspace.Workspace{}, err
