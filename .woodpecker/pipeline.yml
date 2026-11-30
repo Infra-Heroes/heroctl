@@ -41,7 +41,11 @@ steps:
       - apk add --no-cache git build-base
       - go test -v ./...
 
+  # Explicit order: deploy-mcp has a depends_on, which switches Woodpecker to
+  # DAG mode, where a step without one starts at once. Without these lines
+  # release ran before build and v1.23.0/v1.24.0 shipped no binaries.
   build:
+    depends_on: [lint, security, vulncheck, test]
     image: golang:1.27-alpine
     environment:
       CLIENT_ID:
@@ -80,6 +84,7 @@ steps:
         fi
 
   release:
+    depends_on: [build]
     image: woodpeckerci/plugin-gitea-release
     when:
       event: tag
@@ -94,6 +99,7 @@ steps:
       generate_release_notes: true
 
   docker-gitea:
+    depends_on: [build]
     image: woodpeckerci/plugin-docker-buildx:6.1.2
     privileged: true
     environment:
