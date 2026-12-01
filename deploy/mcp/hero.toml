@@ -17,5 +17,10 @@ health_path = "/healthz"
 # until somebody started it by hand. Agents call it at any hour.
 scale_to_zero = false
 
+[labels]
+# The blackbox probe asks / by default, where this server answers 404, so
+# Grafana showed a healthy mcp as down.
+"probe.path" = "/healthz"
+
 [env]
 HERO_API_URL = "https://api.infra-heroes.de"
