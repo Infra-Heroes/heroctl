@@ -11,6 +11,7 @@ import (
 type agentAPI struct {
 	puts    []map[string]any
 	deleted []string
+	killed  []string
 	empty   bool
 }
 
@@ -30,6 +31,12 @@ func (a *agentAPI) server(t *testing.T) *httptest.Server {
 			a.puts = append(a.puts, in)
 			in["agent"] = strings.TrimPrefix(r.URL.Path, "/api/v1/agent-budgets/")
 			_ = json.NewEncoder(w).Encode(in)
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/agents/gone/kill":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":"only an owner or admin can stop an agent"}`))
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/kill"):
+			a.killed = append(a.killed, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/agents/"), "/kill"))
+			_, _ = w.Write([]byte(`{"agent":"claude-code","revoked_tokens":3,"stopped_vms":2}`))
 		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/agent-budgets/gone":
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error":"no budget for this agent"}`))
@@ -103,5 +110,35 @@ func TestAgentsBudgetRm(t *testing.T) {
 	}
 	if _, err := runTokenCmd(t, agentsCmd(deps), "budget", "rm", "gone"); err == nil || !strings.Contains(err.Error(), "no budget for this agent") {
 		t.Errorf("rm unknown: %v", err)
+	}
+}
+
+func TestAgentsKill(t *testing.T) {
+	api := &agentAPI{}
+	deps := newTestDeps(api.server(t))
+	out, err := runTokenCmd(t, agentsCmd(deps), "kill", "claude-code", "--yes")
+	if err != nil || !strings.Contains(out, "Agent claude-code stopped: 3 tokens revoked, 2 VMs stopped.") || api.killed[0] != "claude-code" {
+		t.Fatalf("kill: %v %q %v", err, out, api.killed)
+	}
+	if _, err := runTokenCmd(t, agentsCmd(deps), "kill", "gone", "--yes"); err == nil || !strings.Contains(err.Error(), "only an owner or admin") {
+		t.Errorf("refused: %v", err)
+	}
+
+	old := stdinIsTerminal
+	t.Cleanup(func() { stdinIsTerminal = old })
+	stdinIsTerminal = func() bool { return false }
+	if _, err := runTokenCmd(t, agentsCmd(deps), "kill", "claude-code"); err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Errorf("without a terminal: %v", err)
+	}
+	stdinIsTerminal = func() bool { return true }
+	cmd := agentsCmd(deps)
+	cmd.SetIn(strings.NewReader("n\n"))
+	if out, err := runTokenCmd(t, cmd, "kill", "claude-code"); err != nil || !strings.Contains(out, "Aborted.") {
+		t.Errorf("declined: %v %q", err, out)
+	}
+	cmd = agentsCmd(deps)
+	cmd.SetIn(strings.NewReader("y\n"))
+	if _, err := runTokenCmd(t, cmd, "kill", "claude-code"); err != nil || len(api.killed) != 2 {
+		t.Errorf("confirmed: %v %v", err, api.killed)
 	}
 }

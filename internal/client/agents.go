@@ -40,3 +40,18 @@ func (c *Client) SetAgentBudget(ctx context.Context, agent string, dailyLimitEUR
 func (c *Client) DeleteAgentBudget(ctx context.Context, agent string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/agent-budgets/"+url.PathEscape(agent), nil, nil)
 }
+
+// AgentKill is what the kill switch did: tokens revoked, VMs stopped.
+type AgentKill struct {
+	Agent         string `json:"agent"`
+	RevokedTokens int    `json:"revoked_tokens"`
+	StoppedVMs    int    `json:"stopped_vms"`
+}
+
+// KillAgent revokes every token of the agent in the organisation and stops
+// every VM it created.
+func (c *Client) KillAgent(ctx context.Context, agent string) (AgentKill, error) {
+	var out AgentKill
+	err := c.do(ctx, http.MethodPost, "/api/v1/agents/"+url.PathEscape(agent)+"/kill", nil, &out)
+	return out, err
+}

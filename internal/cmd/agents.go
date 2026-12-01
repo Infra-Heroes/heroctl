@@ -15,9 +15,12 @@ func agentsCmd(deps *Deps) *cobra.Command {
 		Long: `Set limits for the AI agents of your organisation.
 
 An agent is named by its agent tokens (heroctl tokens create --agent NAME).
-What the agent's tokens create counts as the agent's.`,
+What the agent's tokens create counts as the agent's.
+
+heroctl agents kill NAME is the emergency stop: every token of the agent stops
+working and every VM it created is stopped.`,
 	}
-	cmd.AddCommand(agentsBudgetCmd(deps))
+	cmd.AddCommand(agentsBudgetCmd(deps), agentsKillCmd(deps))
 	return cmd
 }
 
@@ -129,4 +132,38 @@ func agentsBudgetRmCmd(deps *Deps) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func agentsKillCmd(deps *Deps) *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:   "kill <agent> [--yes]",
+		Short: "Emergency stop: revoke every token of an agent and stop its VMs",
+		Long: `Emergency stop for one AI agent of your organisation.
+
+Every token of the agent stops working at once, whoever in the organisation
+handed it out, and every VM the agent created is stopped. Stopped, not
+deleted: disks and data stay and a person can start the VMs again. Only an
+owner or admin can do this, and not with an agent token.`,
+		Example: `  heroctl agents kill claude-code
+  heroctl agents kill claude-code --yes`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			agent := args[0]
+			ok, err := confirmDestructive(cmd, yes, "kill",
+				fmt.Sprintf("Revoke every token of agent %s and stop all of its VMs? [y/N] ", agent))
+			if err != nil || !ok {
+				return err
+			}
+			k, err := deps.Client.KillAgent(cmd.Context(), agent)
+			if err != nil {
+				return fmt.Errorf("kill agent: %w", err)
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Agent %s stopped: %d tokens revoked, %d VMs stopped.\n",
+				k.Agent, k.RevokedTokens, k.StoppedVMs)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (for scripts)")
+	return cmd
 }
