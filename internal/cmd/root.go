@@ -39,6 +39,7 @@ func Execute() {
 func newRootCmd() *cobra.Command {
 	var deps Deps
 	var tokenFlag string
+	var approvalFlag string
 	var workspaceFlag string
 
 	root := &cobra.Command{
@@ -85,6 +86,10 @@ func newRootCmd() *cobra.Command {
 			}
 			deps.Token = tok
 			deps.Client = client.New(deps.ServerURL, build.AuthDomain, build.ClientID, tok)
+			if approvalFlag == "" {
+				approvalFlag = os.Getenv("HERO_APPROVAL")
+			}
+			deps.Client.SetApproval(approvalFlag)
 			return nil
 		},
 	}
@@ -118,6 +123,7 @@ func newRootCmd() *cobra.Command {
 		secretsCmd(&deps),
 		tokensCmd(&deps),
 		agentsCmd(&deps),
+		approvalsCmd(&deps),
 		mcpCmd(&deps),
 		teamsCmd(&deps),
 		versionCmd(),
@@ -127,6 +133,7 @@ func newRootCmd() *cobra.Command {
 	)
 
 	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token (or set HERO_TOKEN)")
+	root.PersistentFlags().StringVar(&approvalFlag, "approval", "", "Send this approval id with the request, after a person approved it (or set HERO_APPROVAL)")
 	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
 	root.SetVersionTemplate("heroctl {{.Version}}\n")

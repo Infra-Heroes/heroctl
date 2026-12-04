@@ -18,9 +18,12 @@ An agent is named by its agent tokens (heroctl tokens create --agent NAME).
 What the agent's tokens create counts as the agent's.
 
 heroctl agents kill NAME is the emergency stop: every token of the agent stops
-working and every VM it created is stopped.`,
+working and every VM it created is stopped.
+
+heroctl agents approval NAME on makes its deploy, promote, rollback, stop and
+deletes wait for a person (heroctl approvals).`,
 	}
-	cmd.AddCommand(agentsBudgetCmd(deps), agentsKillCmd(deps))
+	cmd.AddCommand(agentsBudgetCmd(deps), agentsKillCmd(deps), agentsApprovalCmd(deps))
 	return cmd
 }
 
