@@ -149,11 +149,25 @@ steps:
       GITEA_TOKEN:
         from_secret: gitea_token
     commands:
-      - apk add --no-cache docker-cli
+      - apk add --no-cache docker-cli curl
       - CGO_ENABLED=0 go build -o /usr/local/bin/heroctl ./cmd/heroctl
       - printenv GITEA_TOKEN | docker login git.infra-heroes.de --username "$GITEA_USER" --password-stdin
       - sed -i "s#^FROM git.infra-heroes.de/infraheroes/heroctl:.*#FROM git.infra-heroes.de/infraheroes/heroctl:${CI_COMMIT_TAG}#" deploy/mcp/Dockerfile
       - cd deploy/mcp && heroctl deploy --project mcp --yes
+      # Nomad's AutoRevert reports success when the new version never became
+      # healthy and the old one keeps serving (2026-12-04: a label Consul
+      # refused, then a workload_ip clash). So ask the server itself which
+      # version answers, and fail the release if it is not this one.
+      - |
+        want='"version":"${CI_COMMIT_TAG}"'
+        got=""
+        for i in $$(seq 1 30); do
+          got=$$(curl -s -X POST https://mcp.infra-heroes.de/mcp -H "Authorization: Bearer $$HERO_TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release-check","version":"1"}}}' | grep -o '"version":"v[^"]*"' | head -1)
+          if [ "$$got" = "$$want" ]; then echo "mcp.infra-heroes.de serves ${CI_COMMIT_TAG}"; exit 0; fi
+          sleep 10
+        done
+        echo "mcp.infra-heroes.de still serves $$got, not ${CI_COMMIT_TAG}: the rollout was reverted, see the Nomad deployment of project mcp" >&2
+        exit 1
     when:
       - event: tag
         ref: refs/tags/v*
