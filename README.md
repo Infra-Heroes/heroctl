@@ -552,6 +552,16 @@ heroctl tokens revoke-agent claude-code     # every token of that agent stops at
 - An agent token lives one day unless `--expires` says otherwise, 30 days at most, and never has scope `all`.
 - The audit log (`heroctl audit`) shows its calls as `agent claude-code for <you>`.
 
+**Ask a person first.** An owner or admin can make an agent's deploy, promote, rollback, stop and deletes wait for a person:
+
+```bash
+heroctl agents approval claude-code on
+heroctl approvals list                      # what waits
+heroctl approvals approve <id>              # or: deny <id>
+```
+
+The agent's request is then refused with an approval id (HTTP 428), and the organisation's owners and admins get a mail. Once approved, the agent sends the same request again within 15 minutes with `--approval <id>` (or `HERO_APPROVAL`); in MCP, `stop_deployment` and `rollback_deployment` take `approval_id`, and `get_approval` tells the agent whether it was decided. An approval works once and only for exactly the request it was given for.
+
 ---
 
 ## 💻 Developer Guide

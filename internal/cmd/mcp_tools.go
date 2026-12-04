@@ -192,11 +192,31 @@ func (t *mcpTools) start(ctx context.Context, args map[string]any) (any, error) 
 	return t.deps.Client.StartDeployment(ctx, p.ID, app)
 }
 
+// approvalArg is the optional approval id of a write tool.
+var approvalArg = map[string]any{"type": "string", "description": "The approval id from an earlier call, once a person approved it"}
+
+// withApproval sends the call's approval_id, if it has one.
+func withApproval(ctx context.Context, args map[string]any) context.Context {
+	if id, ok := args["approval_id"].(string); ok {
+		return client.WithApproval(ctx, id)
+	}
+	return ctx
+}
+
+func (t *mcpTools) approval(ctx context.Context, args map[string]any) (any, error) {
+	id, err := mcp.String(args, "approval_id")
+	if err != nil {
+		return nil, err
+	}
+	return t.deps.Client.GetApproval(ctx, id)
+}
+
 func (t *mcpTools) stop(ctx context.Context, args map[string]any) (any, error) {
 	p, app, err := t.target(ctx, args)
 	if err != nil {
 		return nil, err
 	}
+	ctx = withApproval(ctx, args)
 	if err := t.deps.Client.StopDeployment(ctx, p.ID, app); err != nil {
 		return nil, err
 	}
@@ -212,7 +232,7 @@ func (t *mcpTools) rollback(ctx context.Context, args map[string]any) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	return t.deps.Client.RollbackDeployment(ctx, p.ID, app, rev)
+	return t.deps.Client.RollbackDeployment(withApproval(ctx, args), p.ID, app, rev)
 }
 
 func (t *mcpTools) runJob(ctx context.Context, args map[string]any) (any, error) {

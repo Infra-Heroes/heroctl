@@ -195,6 +195,10 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 		Description: "A project's list of allowed or denied outbound destinations, and whether the operator blocked it.",
 		InputSchema: schema(map[string]any{"project": proj}, "project"),
 		Handler:     t.network})
+	s.Add(mcp.Tool{Name: "get_approval", ReadOnly: true,
+		Description: "Whether a request that needed a person's approval was approved, denied or used.",
+		InputSchema: schema(map[string]any{"approval_id": approvalArg}, "approval_id"),
+		Handler:     t.approval})
 	s.Add(mcp.Tool{Name: "list_secret_names", ReadOnly: true,
 		Description: "Names of a project's secrets. Values are never returned.",
 		InputSchema: schema(map[string]any{"project": proj}, "project"),
@@ -210,13 +214,13 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 			InputSchema: appSchema(nil),
 			Handler:     t.start})
 		s.Add(mcp.Tool{Name: "stop_deployment", Destructive: true,
-			Description: "Stop a deployment. It is offline until started again.",
-			InputSchema: appSchema(nil),
+			Description: "Stop a deployment. It is offline until started again. If the organisation requires approval, the first call returns an approval id: ask the user to approve it, then call again with approval_id.",
+			InputSchema: appSchema(map[string]any{"approval_id": approvalArg}),
 			Handler:     t.stop})
 		s.Add(mcp.Tool{Name: "rollback_deployment", Destructive: true,
-			Description: "Return a deployment to an earlier revision from list_revisions.",
+			Description: "Return a deployment to an earlier revision from list_revisions. If the organisation requires approval, the first call returns an approval id: ask the user to approve it, then call again with approval_id.",
 			InputSchema: func() map[string]any {
-				sc := appSchema(map[string]any{"revision_id": map[string]any{"type": "string"}})
+				sc := appSchema(map[string]any{"revision_id": map[string]any{"type": "string"}, "approval_id": approvalArg})
 				sc["required"] = []string{"project", "app", "revision_id"}
 				return sc
 			}(),

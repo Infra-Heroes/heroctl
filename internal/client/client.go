@@ -24,6 +24,8 @@ type Client struct {
 	httpClient   *http.Client
 	streamClient *http.Client
 	token        *auth.Token
+	// approval is sent as X-Hero-Approval when the context names none.
+	approval string
 }
 
 // New creates a Client with the given server URL, auth domain, and token.
@@ -1098,6 +1100,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if id := c.approvalFor(ctx); id != "" {
+		req.Header.Set(ApprovalHeader, id)
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -1110,8 +1115,14 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 			Error              string            `json:"error"`
 			DomainVerification []DomainChallenge `json:"domain_verification"`
 			Replicas           []string          `json:"replicas"`
+			ApprovalID         string            `json:"approval_id"`
+			Action             string            `json:"action"`
+			ExpiresAt          time.Time         `json:"expires_at"`
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		if resp.StatusCode == http.StatusPreconditionRequired && errResp.ApprovalID != "" {
+			return &ApprovalRequiredError{ID: errResp.ApprovalID, Action: errResp.Action, ExpiresAt: errResp.ExpiresAt}
+		}
 		if resp.StatusCode == http.StatusConflict && len(errResp.Replicas) > 0 {
 			return &ReplicaChoiceError{Message: errResp.Error, Replicas: errResp.Replicas}
 		}
