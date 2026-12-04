@@ -379,3 +379,56 @@ func TestInitForceRepairsTheModeOfAnOldStarter(t *testing.T) {
 		}
 	}
 }
+
+func TestInitAgentStarters(t *testing.T) {
+	for lang, key := range map[string]string{"agent-anthropic": "ANTHROPIC_API_KEY", "agent-openai": "OPENAI_API_KEY", "agent-langgraph": "ANTHROPIC_API_KEY"} {
+		t.Run(lang, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "helper")
+			if _, err := runInit(t, dir, "--lang", lang, "--project", "bots", "--no-git"); err != nil {
+				t.Fatal(err)
+			}
+			read := func(rel string) string {
+				b, err := os.ReadFile(filepath.Join(dir, rel))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			cfg, err := toml.Parse(strings.NewReader(read("hero.toml")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The model key and the webhook secret come from project secrets, and
+			// the agent sleeps while nothing happens.
+			if cfg.Env[key] != "secret:"+key || cfg.Env["WEBHOOK_SECRET"] != "secret:WEBHOOK_SECRET" {
+				t.Errorf("env = %v", cfg.Env)
+			}
+			if !cfg.Deploy.ScaleToZero || cfg.Deploy.Port != 8080 || cfg.Deploy.HealthPath != "/healthz" {
+				t.Errorf("deploy = %+v", cfg.Deploy)
+			}
+			server := read("server.py")
+			for _, want := range []string{"hmac.compare_digest", "X-Hero-Signature", `if not secret`, "/webhook", `sys.argv[1] == "run"`} {
+				if !strings.Contains(server, want) {
+					t.Errorf("server.py misses %q", want)
+				}
+			}
+			for _, rel := range []string{"agent.py", "requirements.txt", "Dockerfile", "README.md"} {
+				if strings.Contains(read(rel), "@NAME@") || strings.Contains(read(rel), "@PROJECT") {
+					t.Errorf("placeholder left in %s", rel)
+				}
+			}
+			if !strings.Contains(read("Dockerfile"), "USER agent") {
+				t.Error("the agent runs as root")
+			}
+			readme := read("README.md")
+			if !strings.Contains(readme, "heroctl secrets set "+key+" --project bots") || !strings.Contains(readme, "heroctl agents approval helper on") {
+				t.Errorf("README: %s", readme)
+			}
+			for _, line := range strings.Split(read("requirements.txt"), "\n") {
+				if line != "" && !strings.Contains(line, "==") {
+					t.Errorf("unpinned requirement %q", line)
+				}
+			}
+		})
+	}
+}

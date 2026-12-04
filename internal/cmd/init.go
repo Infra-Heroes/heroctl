@@ -34,6 +34,9 @@ type initTemplate struct {
 	source     map[string]string // extra files, name -> content
 	dockerfile string
 	ignore     string
+	// heroToml and readme replace the generic ones when set (the agent starters).
+	heroToml string
+	readme   string
 }
 
 // The hello-world servers use only the language's standard library: nothing to install,
@@ -413,12 +416,20 @@ func initSafeName(base string) string {
 // one there are no workflow files.
 func initFiles(name, project string, t initTemplate) map[string]string {
 	fill := strings.NewReplacer("@NAME@", name, "@PORT@", fmt.Sprint(t.port))
+	heroToml := initHeroToml
+	if t.heroToml != "" {
+		heroToml = t.heroToml
+	}
+	readme := initReadmeFor(project)
+	if t.readme != "" {
+		readme = agentReadmeFor(t.readme, project)
+	}
 	files := map[string]string{
-		"hero.toml":               fill.Replace(initHeroToml),
+		"hero.toml":               fill.Replace(heroToml),
 		"Dockerfile":              t.dockerfile,
 		".dockerignore":           t.ignore,
 		".gitignore":              initGitignore,
-		"README.md":               fill.Replace(initReadmeFor(project)),
+		"README.md":               fill.Replace(readme),
 		".pre-commit-config.yaml": initPreCommit,
 	}
 	if project != "" {
@@ -429,6 +440,16 @@ func initFiles(name, project string, t initTemplate) map[string]string {
 		files[rel] = fill.Replace(content)
 	}
 	return files
+}
+
+// agentReadmeFor fills in the project of an agent starter's README.
+func agentReadmeFor(readme, project string) string {
+	if project == "" {
+		return strings.NewReplacer("@PROJECT@", "<project>", "@PROJECTNOTE@", initProjectNote).
+			Replace(readme + "\n## Deploy from CI\n\n" + initReadmeCINoWorkflows)
+	}
+	return strings.NewReplacer("@PROJECT@", project, "@PROJECTNOTE@", "").
+		Replace(readme + "\n## Deploy from CI\n\n" + initReadmeCIWorkflows)
 }
 
 // initReadmeFor is the README with @NAME@ still to fill in.
