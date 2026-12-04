@@ -355,18 +355,22 @@ real one: for the duration of a pull request. See "heroctl preview --help".
 					fmt.Print(".")
 					continue
 				}
-				switch status.NomadStatus {
-				case "dead":
+				if status.NomadStatus == "dead" {
 					fmt.Println()
 					return fmt.Errorf("deployment failed: app crashed on startup; check logs with: heroctl logs %s --project %s", heroCfg.App.Name, projectName)
-				case "running":
-					if status.Healthy {
-						fmt.Println(" ready!")
-						if deployment.Hostname != "" {
-							fmt.Printf("URL: https://%s\n", deployment.Hostname)
-						}
-						return deployJobs(ctx, deps, project, heroCfg, image)
+				}
+				switch status.RolloutOutcome(deployment.ID) {
+				case "ready":
+					fmt.Println(" ready!")
+					if deployment.Hostname != "" {
+						fmt.Printf("URL: https://%s\n", deployment.Hostname)
 					}
+					return deployJobs(ctx, deps, project, heroCfg, image)
+				case "reverted":
+					fmt.Println()
+					return fmt.Errorf("deployment failed: the new version never became healthy, so the platform went back to the previous one, which still serves. "+
+						"Look at the new version's output with: heroctl logs %s --project %s, and its history with: heroctl deployments events %s --project %s",
+						heroCfg.App.Name, projectName, heroCfg.App.Name, projectName)
 				}
 				if polls%5 == 4 {
 					fmt.Print(".")

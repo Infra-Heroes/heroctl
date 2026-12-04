@@ -238,6 +238,28 @@ type CreateDeploymentRequest struct {
 type DeploymentStatus struct {
 	NomadStatus string `json:"nomad_status"`
 	Healthy     bool   `json:"healthy"`
+	// ServingDeploymentID is the deployment the platform really serves. After
+	// a rollout Nomad gave up on, it is the previous one, while Healthy is
+	// true (the previous version is healthy). Empty from an older hero-api.
+	ServingDeploymentID string `json:"serving_deployment_id"`
+	RolloutSettled      bool   `json:"rollout_settled"`
+}
+
+// RolloutOutcome says what a status means for the deployment with id that was
+// just submitted: "ready" once it serves and is healthy, "reverted" once the
+// platform settled on another version, "" while it is still undecided.
+func (s DeploymentStatus) RolloutOutcome(id string) string {
+	serving := s.ServingDeploymentID
+	if serving != "" && id != "" && serving != id {
+		if s.RolloutSettled {
+			return "reverted"
+		}
+		return ""
+	}
+	if s.NomadStatus == "running" && s.Healthy {
+		return "ready"
+	}
+	return ""
 }
 
 // Secret represents a secret key (value is never returned by the API).
