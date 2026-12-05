@@ -743,6 +743,7 @@ type Volume struct {
 	SizeGB               int     `json:"size_gb"`
 	Status               string  `json:"status"`
 	AttachedDeploymentID *string `json:"attached_deployment_id"`
+	MountPath            *string `json:"mount_path"`
 	CreatedAt            string  `json:"created_at"`
 }
 

@@ -24,6 +24,9 @@ func volumesCmd(deps *Deps) *cobra.Command {
 		volumesDestroyCmd(deps),
 		volumesResizeCmd(deps),
 		volumesSnapshotsCmd(deps),
+		volumesLsCmd(deps),
+		volumesCpCmd(deps),
+		volumesRmCmd(deps),
 	)
 
 	return cmd

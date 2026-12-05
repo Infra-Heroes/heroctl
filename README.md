@@ -385,6 +385,18 @@ Attach high-availability persistent storage volumes to your MicroVM.
    ```
    A running app holds its volume exclusively, so a snapshot can only be taken, and restored, while the deployment is **stopped** (`heroctl deployments stop`); the daily schedule skips a volume that is in use and says so in `heroctl volumes snapshots schedule`. Snapshots are crash-consistent. Restoring discards everything written since. Snapshots you take without a name are called `manual-<UTC time>`; the schedule only ever removes automatic ones (`auto-<UTC time>`), yours stay until you remove them. For a database that must not stop, back it up from inside the app too.
 
+   Files on a volume of a running app (needs exec enabled and an interactive `heroctl login`):
+
+   ```bash
+   heroctl volumes ls web --project my-project                       # the volume's top folder
+   heroctl volumes cp backup.sql web:/data/ --project my-project     # upload into a folder
+   heroctl volumes cp web:/data/report.pdf . --project my-project    # download
+   heroctl volumes cp web:/data/app.log - --project my-project | tail
+   heroctl volumes rm web:/data/cache -r --project my-project        # a folder with everything in it
+   ```
+
+   Paths are absolute below a mount path, or relative to the app's only volume. Nothing outside the volume is reachable, not through `..` and not through a symlink. The platform has the same as a file browser on the deployment's Data tab.
+
 ### 5. Secrets
 
 Sensitive configurations (passwords, private keys, database connections) are encrypted at rest using HashiCorp Vault.
