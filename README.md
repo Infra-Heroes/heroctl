@@ -350,7 +350,7 @@ hero-api appends the domain to the app's Traefik router rule in Consul:
 Host(`my-app.heroapp.run`) || Host(`www.my-app.heroapp.run`) || Host(`www.example.org`)
 ```
 
-### 4. Volumes (Ceph Block Storage)
+### 4. Volumes (persistent block storage)
 
 Attach high-availability persistent storage volumes to your MicroVM.
 

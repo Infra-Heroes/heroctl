@@ -15,7 +15,7 @@ import (
 func volumesCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "volumes",
-		Short: "Manage volumes (Ceph RBD block devices) for a project",
+		Short: "Manage volumes (persistent block storage) for a project",
 	}
 
 	cmd.AddCommand(
