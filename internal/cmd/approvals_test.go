@@ -37,6 +37,13 @@ func (a *approvalAPI) server(t *testing.T) *httptest.Server {
 		switch {
 		case p == "/api/v1/projects":
 			_, _ = w.Write([]byte(`[{"id":"p1","name":"web"}]`))
+		case strings.HasSuffix(p, "/image"):
+			if r.Header.Get(client.ApprovalHeader) != "ap-1" {
+				w.WriteHeader(http.StatusPreconditionRequired)
+				_, _ = w.Write([]byte(`{"error":"approve first","approval_id":"ap-1","action":"deployment.deploy","status":"pending"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"d1","app_name":"api","previous_image":"img:1","image":"img:2"}`))
 		case strings.HasSuffix(p, "/stop") || strings.HasSuffix(p, "/rollback"):
 			if r.Header.Get(client.ApprovalHeader) != "ap-1" {
 				w.WriteHeader(http.StatusPreconditionRequired)
@@ -199,4 +206,24 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func TestMCPDeployImage(t *testing.T) {
+	api := &approvalAPI{}
+	deps := newTestDeps(api.server(t))
+	args := map[string]any{"project": "web", "app": "api", "image": "img:2"}
+	if text, isErr := mcpCall(t, deps, true, "", "deploy_image", args); !isErr || !strings.Contains(text, "ap-1") {
+		t.Fatalf("first deploy = %q", text)
+	}
+	args["approval_id"] = "ap-1"
+	text, isErr := mcpCall(t, deps, true, "", "deploy_image", args)
+	if isErr || !strings.Contains(text, "img:2") || !strings.Contains(text, "img:1") {
+		t.Fatalf("approved deploy = %q", text)
+	}
+	if !strings.Contains(api.bodies[len(api.bodies)-1], `"image":"img:2"`) {
+		t.Errorf("body = %s", api.bodies[len(api.bodies)-1])
+	}
+	if text, isErr := mcpCall(t, deps, true, "", "deploy_image", map[string]any{"project": "web", "app": "api"}); !isErr || !strings.Contains(text, "image") {
+		t.Errorf("without image = %q", text)
+	}
 }

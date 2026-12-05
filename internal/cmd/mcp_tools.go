@@ -235,6 +235,18 @@ func (t *mcpTools) rollback(ctx context.Context, args map[string]any) (any, erro
 	return t.deps.Client.RollbackDeployment(withApproval(ctx, args), p.ID, app, rev)
 }
 
+func (t *mcpTools) deployImage(ctx context.Context, args map[string]any) (any, error) {
+	p, app, err := t.target(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	image, err := mcp.String(args, "image")
+	if err != nil {
+		return nil, err
+	}
+	return t.deps.Client.SetDeploymentImage(withApproval(ctx, args), p.ID, app, image)
+}
+
 func (t *mcpTools) runJob(ctx context.Context, args map[string]any) (any, error) {
 	p, app, err := t.target(ctx, args)
 	if err != nil {

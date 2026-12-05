@@ -1336,6 +1336,22 @@ func (c *Client) RollbackDeployment(ctx context.Context, projectID, app, revisio
 	return &out, c.do(ctx, http.MethodPost, revisionsPath(projectID, app)+"/"+revisionID+"/rollback", nil, &out)
 }
 
+// ImageChange is what POST .../deployments/{app}/image answers.
+type ImageChange struct {
+	ID            string `json:"id"`
+	AppName       string `json:"app_name"`
+	PreviousImage string `json:"previous_image"`
+	Image         string `json:"image"`
+}
+
+// SetDeploymentImage redeploys the running app with another image and keeps
+// everything else (resources, environment, volumes, domains).
+func (c *Client) SetDeploymentImage(ctx context.Context, projectID, app, image string) (*ImageChange, error) {
+	var out ImageChange
+	return &out, c.do(ctx, http.MethodPost, "/api/v1/projects/"+projectID+"/deployments/"+app+"/image",
+		map[string]string{"image": image}, &out)
+}
+
 // JobRun is one run of a scheduled job.
 type JobRun struct {
 	Run      string     `json:"run"`

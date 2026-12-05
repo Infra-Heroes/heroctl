@@ -116,8 +116,8 @@ func TestMCPReadsByDefaultAndWritesOnlyWhenAllowed(t *testing.T) {
 			t.Errorf("read-only server offers %s", n)
 		}
 	}
-	if len(rw) != len(ro)+5 {
-		t.Fatalf("writes add five tools: %v", rw)
+	if len(rw) != len(ro)+6 {
+		t.Fatalf("writes add six tools: %v", rw)
 	}
 	for _, n := range rw {
 		if strings.Contains(n, "secret") && n != "list_secret_names" || strings.Contains(n, "exec") {

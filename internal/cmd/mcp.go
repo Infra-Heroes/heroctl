@@ -225,6 +225,14 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 				return sc
 			}(),
 			Handler: t.rollback})
+		s.Add(mcp.Tool{Name: "deploy_image", Destructive: true,
+			Description: "Deploy a new version of a running app: the given image, with its resources, environment, volumes and domains unchanged. A new revision, so rollback_deployment can go back. If the organisation requires approval, the first call returns an approval id: ask the user to approve it, then call again with approval_id.",
+			InputSchema: func() map[string]any {
+				sc := appSchema(map[string]any{"image": map[string]any{"type": "string", "description": "Image reference, e.g. registry/repository:tag"}, "approval_id": approvalArg})
+				sc["required"] = []string{"project", "app", "image"}
+				return sc
+			}(),
+			Handler: t.deployImage})
 		s.Add(mcp.Tool{Name: "run_job",
 			Description: "Run a scheduled job of a deployment once, now.",
 			InputSchema: appSchema(nil),
