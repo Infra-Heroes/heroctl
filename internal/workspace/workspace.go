@@ -31,6 +31,10 @@ type Workspace struct {
 	Server string `json:"server,omitempty"`
 	// Project is used when a command is not given --project.
 	Project string `json:"project,omitempty"`
+	// Org is the Zitadel id of the organisation requests are for, set with
+	// "heroctl orgs switch"; empty means the login's own. OrgName is shown.
+	Org     string `json:"org,omitempty"`
+	OrgName string `json:"org_name,omitempty"`
 }
 
 // File is what workspaces.json holds.

@@ -112,6 +112,14 @@ func openConsole(cmd *cobra.Command, deps *Deps, project, app, replica string, a
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	conn, err := connectApp(ctx, deps, project, app, replica)
+	var choice *client.ReplicaChoiceError
+	if errors.As(err, &choice) && stdinIsTerminal() {
+		// Several replicas run: let the person pick one instead of failing.
+		if replica, err = chooseReplica(cmd.InOrStdin(), cmd.ErrOrStderr(), choice.Replicas); err != nil {
+			return err
+		}
+		conn, err = connectApp(ctx, deps, project, app, replica)
+	}
 	if err != nil {
 		return err
 	}

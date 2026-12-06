@@ -41,6 +41,7 @@ func newRootCmd() *cobra.Command {
 	var tokenFlag string
 	var approvalFlag string
 	var workspaceFlag string
+	var orgFlag string
 
 	root := &cobra.Command{
 		Use:   "heroctl",
@@ -50,6 +51,13 @@ func newRootCmd() *cobra.Command {
 		Version:       build.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		// Without a command a person gets the TUI; scripts keep the help.
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !interactive() {
+				return cmd.Help()
+			}
+			return runTUI(deps.Client, tuiOptions(cmd, &deps))
+		},
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := activateWorkspace(cmd, workspaceFlag)
 			if err != nil {
@@ -90,7 +98,7 @@ func newRootCmd() *cobra.Command {
 				approvalFlag = os.Getenv("HERO_APPROVAL")
 			}
 			deps.Client.SetApproval(approvalFlag)
-			return nil
+			return selectOrg(cmd.Context(), deps.Client, orgFlag, ws.Org)
 		},
 	}
 
@@ -126,6 +134,7 @@ func newRootCmd() *cobra.Command {
 		approvalsCmd(&deps),
 		mcpCmd(&deps),
 		teamsCmd(&deps),
+		tuiCmd(&deps),
 		versionCmd(),
 		validateCmd(),
 		initCmd(),
@@ -134,6 +143,7 @@ func newRootCmd() *cobra.Command {
 
 	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token (or set HERO_TOKEN)")
 	root.PersistentFlags().StringVar(&approvalFlag, "approval", "", "Send this approval id with the request, after a person approved it (or set HERO_APPROVAL)")
+	root.PersistentFlags().StringVar(&orgFlag, "org", "", "Organisation to act in, by name or id, when you belong to several (or set HERO_ORG)")
 	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
 	root.SetVersionTemplate("heroctl {{.Version}}\n")
@@ -163,6 +173,10 @@ var commandsWithoutAuth = map[string]bool{
 // returns only the leaf, so "heroctl completion bash" reports "bash" and would
 // otherwise be treated as an authenticated command.
 func needsAuth(cmd *cobra.Command) bool {
+	// Bare "heroctl" only prints the help when nobody sits at a terminal.
+	if !cmd.HasParent() && !interactive() {
+		return false
+	}
 	for c := cmd; c != nil; c = c.Parent() {
 		if commandsWithoutAuth[c.Name()] {
 			return false

@@ -15,6 +15,15 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 		Short: "Manage deployments",
 	}
 
+	cmd.AddCommand(deploymentsListCmd(deps), deploymentsGetCmd(deps), deploymentsStopCmd(deps), deploymentsDeleteCmd(deps), deploymentsStartCmd(deps), deploymentsRestartCmd(deps), deploymentsUpdateCmd(deps), consoleAccessCmd(deps), deploymentsScheduleCmd(deps), deploymentsRevisionsCmd(deps), deploymentsRollbackCmd(deps),
+		deploymentsMetricsCmd(deps), deploymentsEventsCmd(deps), deploymentsAlertsCmd(deps), deploymentsEnvCmd(deps),
+		deploymentsStagedCmd(deps),
+		deploymentsDecideCmd(deps, "promote", "Make the staged version production; the old one stops", "%s: the staged version is now production."),
+		deploymentsDecideCmd(deps, "discard", "Stop the staged version; production stays as it is", "%s: the staged version is discarded; production is unchanged."))
+	return cmd
+}
+
+func deploymentsListCmd(deps *Deps) *cobra.Command {
 	var listProject string
 	list := &cobra.Command{
 		Use:   "list",
@@ -52,7 +61,10 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	}
 	list.Flags().StringVar(&listProject, "project", "", "Project name (required)")
 	_ = list.MarkFlagRequired("project")
+	return list
+}
 
+func deploymentsGetCmd(deps *Deps) *cobra.Command {
 	var getProject string
 	get := &cobra.Command{
 		Use:   "get <app>",
@@ -93,7 +105,10 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	}
 	get.Flags().StringVar(&getProject, "project", "", "Project name (required)")
 	_ = get.MarkFlagRequired("project")
+	return get
+}
 
+func deploymentsStopCmd(deps *Deps) *cobra.Command {
 	var stopProject string
 	stop := &cobra.Command{
 		Use:   "stop <app>",
@@ -113,7 +128,10 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	}
 	stop.Flags().StringVar(&stopProject, "project", "", "Project name (required)")
 	_ = stop.MarkFlagRequired("project")
+	return stop
+}
 
+func deploymentsDeleteCmd(deps *Deps) *cobra.Command {
 	var deleteProject string
 	del := &cobra.Command{
 		Use:   "delete <app>",
@@ -133,7 +151,10 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	}
 	del.Flags().StringVar(&deleteProject, "project", "", "Project name (required)")
 	_ = del.MarkFlagRequired("project")
+	return del
+}
 
+func deploymentsStartCmd(deps *Deps) *cobra.Command {
 	var startProject string
 	start := &cobra.Command{
 		Use:   "start <app>",
@@ -157,7 +178,10 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	}
 	start.Flags().StringVar(&startProject, "project", "", "Project name (required)")
 	_ = start.MarkFlagRequired("project")
+	return start
+}
 
+func deploymentsRestartCmd(deps *Deps) *cobra.Command {
 	var restartProject string
 	restart := &cobra.Command{
 		Use:   "restart <app>",
@@ -181,7 +205,10 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	}
 	restart.Flags().StringVar(&restartProject, "project", "", "Project name (required)")
 	_ = restart.MarkFlagRequired("project")
+	return restart
+}
 
+func deploymentsUpdateCmd(deps *Deps) *cobra.Command {
 	var updateProject string
 	var updateCPU int
 	var updateMemory int
@@ -209,11 +236,5 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	_ = update.MarkFlagRequired("project")
 	update.Flags().IntVar(&updateCPU, "cpu", 0, "Number of vCPUs")
 	update.Flags().IntVar(&updateMemory, "memory", 0, "Memory in MB")
-
-	cmd.AddCommand(list, get, stop, del, start, restart, update, deploymentsScheduleCmd(deps), deploymentsRevisionsCmd(deps), deploymentsRollbackCmd(deps),
-		deploymentsMetricsCmd(deps), deploymentsEventsCmd(deps), deploymentsAlertsCmd(deps), deploymentsEnvCmd(deps),
-		deploymentsStagedCmd(deps),
-		deploymentsDecideCmd(deps, "promote", "Make the staged version production; the old one stops", "%s: the staged version is now production."),
-		deploymentsDecideCmd(deps, "discard", "Stop the staged version; production stays as it is", "%s: the staged version is discarded; production is unchanged."))
-	return cmd
+	return update
 }

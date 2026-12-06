@@ -38,7 +38,7 @@ func domainsCmd(deps *Deps) *cobra.Command {
 the TXT record and where the CNAME points. The TXT record only proves
 ownership; Let's Encrypt does not read it.`,
 	}
-	cmd.AddCommand(domainsChallengeCmd(deps), domainsVerifyCmd(deps))
+	cmd.AddCommand(domainsListCmd(deps), domainsChallengeCmd(deps), domainsVerifyCmd(deps))
 	return cmd
 }
 

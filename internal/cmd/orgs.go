@@ -39,7 +39,7 @@ func orgsCmd(deps *Deps) *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(orgsSetLimitsCmd(deps))
+	cmd.AddCommand(orgsSetLimitsCmd(deps), orgsListCmd(deps), orgsSwitchCmd(deps))
 	return cmd
 }
 

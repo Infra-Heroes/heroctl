@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/Infra-Heroes/heroctl/internal/cmd"
+	// Must initialise before Bubble Tea; see the package comment.
+	_ "github.com/Infra-Heroes/heroctl/internal/termfix"
 )
 
 func main() {
