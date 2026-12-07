@@ -3,6 +3,43 @@
 Merged pull requests, grouped by week and kind. Written once a week by the changelog job
 (repository ci-images); edit by hand only to add what a title does not say.
 
+## 2026-W49 (2026-11-30 to 2026-12-06)
+
+### Breaking changes
+
+- egress: Heroctl network show, set, add, remove ([#94](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/94))
+- mcp: Gehosteter Server auf v1.21.0 ([#96](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/96))
+- network: [network] in hero.toml, von heroctl deploy gesetzt ([#97](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/97))
+- cli: Heroctl --version und -v ([#98](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/98))
+- mcp: MCP-Server bei jedem Release ausrollen, ohne Scale-to-Zero ([#99](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/99))
+- tokens: Agent-Tokens (--agent, revoke-agent, Agent im Audit) ([#100](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/100))
+- ci: Reihenfolge build, release, docker explizit ([#101](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/101))
+- approvals: Freigaben fuer Agenten in CLI und MCP ([#106](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/106))
+- init: Vorlagen fuer KI-Agenten mit eigenem Model-Key ([#107](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/107))
+- mcp: Release erst gruen, wenn der MCP-Server die neue Version ausliefert ([#108](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/108))
+- deploy: Zurueckgerollten Deploy als Fehler melden ([#109](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/109))
+- volumes: Ls, cp und rm fuer Dateien auf einem Volume ([#112](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/112))
+- Heroctl tui ([#114](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/114))
+
+### Features
+
+- init: Starter-App mit --project, Workflows nur mit Projekt ([#102](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/102))
+- agents: Heroctl agents budget (list, set, rm) ([#103](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/103))
+- agents: Heroctl agents kill, die Notbremse fuer einen Agenten ([#104](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/104))
+- mcp: Deploy_image Tool ([#111](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/111))
+
+### Fixes
+
+- mcp: Probe /healthz, not / ([#105](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/105))
+
+### Documentation
+
+- volumes: Hilfetext ohne geschuetzte Marke ([#113](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/113))
+
+### Dependencies
+
+- Update module golang.org/x/crypto to v0.60.0 ([#110](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/110))
+
 ## 2026-W48 (2026-11-23 to 2026-11-29)
 
 ### Breaking changes
