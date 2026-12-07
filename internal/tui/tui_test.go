@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -165,28 +166,26 @@ func run(cmd tea.Cmd) []tea.Msg {
 	}
 }
 
-func key(s string) tea.KeyMsg {
-	switch s {
-	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
-	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
-	case "up":
-		return tea.KeyMsg{Type: tea.KeyUp}
-	case "down":
-		return tea.KeyMsg{Type: tea.KeyDown}
-	case "tab":
-		return tea.KeyMsg{Type: tea.KeyTab}
-	case "shift+tab":
-		return tea.KeyMsg{Type: tea.KeyShiftTab}
-	case "bs":
-		return tea.KeyMsg{Type: tea.KeyBackspace}
-	case "pgdown":
-		return tea.KeyMsg{Type: tea.KeyPgDown}
-	case "pgup":
-		return tea.KeyMsg{Type: tea.KeyPgUp}
+func key(s string) tea.KeyPressMsg {
+	codes := map[string]rune{
+		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "up": tea.KeyUp, "down": tea.KeyDown,
+		"left": tea.KeyLeft, "right": tea.KeyRight, "tab": tea.KeyTab, "bs": tea.KeyBackspace,
+		"pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp, "home": tea.KeyHome, "end": tea.KeyEnd,
+		"delete": tea.KeyDelete,
 	}
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+	if s == "shift+tab" {
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	}
+	if c, ok := codes[s]; ok {
+		return tea.KeyPressMsg{Code: c}
+	}
+	if mod, rest, ok := strings.Cut(s, "ctrl+"); ok && mod == "" {
+		return tea.KeyPressMsg{Code: []rune(rest)[0], Mod: tea.ModCtrl}
+	}
+	if s == " " {
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	}
+	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 }
 
 func press(m Model, keys ...string) Model {
@@ -207,7 +206,7 @@ func start(f *fakeAPI, opt Options) Model {
 
 func has(t *testing.T, m Model, want ...string) {
 	t.Helper()
-	v := m.View()
+	v := plain(m)
 	for _, w := range want {
 		if !strings.Contains(v, w) {
 			t.Errorf("view lacks %q:\n%s", w, v)
@@ -247,7 +246,7 @@ func TestTabsShowEventsAndMetrics(t *testing.T) {
 	has(t, m, "deploy", "success", "v2", "by ci", "2026-12-06", "garbage", "queued")
 	m = press(m, "tab")
 	has(t, m, "cpu_percent", "42 percent", "spark2", "last 1h, 1 replica(s)")
-	if strings.Contains(m.View(), "empty") {
+	if strings.Contains(plain(m), "empty") {
 		t.Error("a series without points is shown")
 	}
 	for range len(m.tabNames()) - 2 {
@@ -370,3 +369,6 @@ func TestConsoleAndOpen(t *testing.T) {
 	bad = press(bad, "esc", "down", "enter", "o")
 	has(t, bad, "no public address")
 }
+
+// plain is the screen as text, without colours.
+func plain(m Model) string { return ansi.Strip(m.View().Content) }

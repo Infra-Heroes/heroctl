@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -115,7 +115,7 @@ func (m Model) hint() string {
 	return ""
 }
 
-func (m Model) paletteKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) paletteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := &m.pal
 	if p.editing {
 		next, run := m.editKey(k)
@@ -138,25 +138,27 @@ func (m Model) paletteKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.ExecProcess(m.opt.Run(args), func(err error) tea.Msg { return commandDoneMsg{err} })
 	}
 	cmds := m.paletteCommands()
-	switch k.Type {
-	case tea.KeyEsc, tea.KeyCtrlC:
+	switch k.String() {
+	case "esc", "ctrl+c":
 		m.pal = palette{}
-	case tea.KeyUp:
+	case "up":
 		p.cursor = clamp(p.cursor-1, len(cmds))
-	case tea.KeyDown:
+	case "down":
 		p.cursor = clamp(p.cursor+1, len(cmds))
-	case tea.KeyEnter, tea.KeyTab:
+	case "enter", "tab":
 		if len(cmds) > 0 {
 			filter := p.filter
 			m.pal = editLine(m.prefill(cmds[p.cursor]))
 			m.pal.filter = filter
 		}
-	case tea.KeyBackspace:
+	case "backspace":
 		if r := []rune(p.filter); len(r) > 0 {
 			p.filter, p.cursor = string(r[:len(r)-1]), 0
 		}
-	case tea.KeyRunes, tea.KeySpace:
-		p.filter, p.cursor = p.filter+string(k.Runes), 0
+	default:
+		if k.Text != "" {
+			p.filter, p.cursor = p.filter+k.Text, 0
+		}
 	}
 	return m, nil
 }

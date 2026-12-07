@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
@@ -45,9 +45,9 @@ func (m Model) searchLogs(q string) tea.Cmd {
 	}
 }
 
-func (m Model) searchKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch k.Type {
-	case tea.KeyEnter:
+func (m Model) searchKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "enter":
 		m.searching = false
 		q := strings.TrimSpace(m.searchInput)
 		if q == "" {
@@ -56,14 +56,14 @@ func (m Model) searchKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m = m.stopFollow()
 		m.loading = true
 		return m, m.searchLogs(q)
-	case tea.KeyEsc, tea.KeyCtrlC:
+	case "esc", "ctrl+c":
 		m.searching, m.searchInput = false, ""
-	case tea.KeyBackspace:
+	case "backspace":
 		if r := []rune(m.searchInput); len(r) > 0 {
 			m.searchInput = string(r[:len(r)-1])
 		}
-	case tea.KeyRunes, tea.KeySpace:
-		m.searchInput += string(k.Runes)
+	default:
+		m.searchInput += k.Text
 	}
 	return m, nil
 }

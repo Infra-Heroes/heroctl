@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/Infra-Heroes/heroctl/internal/client"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestAutoRefresh(t *testing.T) {
@@ -32,7 +32,7 @@ func TestAutoRefresh(t *testing.T) {
 	has(t, m, "Auto refresh off", "auto (off)")
 	f.logs = append(f.logs, client.LogLine{Text: "later"})
 	m = drain(m, tickMsg{})
-	if strings.Contains(m.View(), "later") {
+	if strings.Contains(plain(m), "later") {
 		t.Fatal("reloaded with auto refresh off")
 	}
 	m = press(m, "a")
@@ -47,11 +47,11 @@ func TestHeaderFallbacks(t *testing.T) {
 	f.balErr = errors.New("x")
 	m := start(f, Options{})
 	has(t, m, "acme")
-	if strings.Contains(m.View(), "balance") {
+	if strings.Contains(plain(m), "balance") {
 		t.Error("balance shown after an error")
 	}
 	f.orgErr = errors.New("x")
-	if m := start(f, Options{}); strings.Contains(m.View(), "acme") {
+	if m := start(f, Options{}); strings.Contains(plain(m), "acme") {
 		t.Error("org shown after an error")
 	}
 }
@@ -132,7 +132,7 @@ func TestQuitAndUnknown(t *testing.T) {
 		t.Fatal("unknown message produced a command")
 	}
 	m = press(m, "/", "x")
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyTab}); cmd != nil {
+	if _, cmd := m.Update(key("tab")); cmd != nil {
 		t.Fatal("tab in filter mode")
 	}
 }
@@ -169,7 +169,7 @@ func TestArrowsOnAppScreen(t *testing.T) {
 	}
 	m = press(m, "down")
 	has(t, m, "garbage")
-	if strings.Contains(m.View(), "v2") {
+	if strings.Contains(plain(m), "v2") {
 		t.Fatal("down did not scroll the events")
 	}
 	m = press(m, "left", "left")

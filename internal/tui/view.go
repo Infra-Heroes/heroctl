@@ -5,7 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 var (
@@ -19,7 +20,12 @@ var (
 )
 
 // View renders the current screen.
-func (m Model) View() string { return m.fit(m.render()) }
+func (m Model) View() tea.View {
+	v := tea.NewView(m.fit(m.render()))
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
+}
 
 func (m Model) render() string {
 	var b strings.Builder

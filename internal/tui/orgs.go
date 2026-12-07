@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -78,7 +78,7 @@ func (m Model) console() tea.Cmd {
 	return tea.ExecProcess(cmd, func(err error) tea.Msg { return consoleDoneMsg{err} })
 }
 
-func (m Model) orgKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) orgKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "esc", "q", "ctrl+c":
 		m.orgs = orgPicker{}

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/Infra-Heroes/heroctl/internal/client"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestPalette(t *testing.T) {
@@ -75,7 +75,7 @@ func TestPaletteScrolls(t *testing.T) {
 		m = press(m, "down")
 	}
 	has(t, m, "cmd10")
-	if strings.Contains(m.View(), "cmd00") {
+	if strings.Contains(plain(m), "cmd00") {
 		t.Fatal("palette did not scroll")
 	}
 }

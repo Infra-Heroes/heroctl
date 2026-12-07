@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // placeholderRe finds the parts of a prefilled command line a person has to
@@ -102,7 +102,7 @@ func (p *palette) moveTo(i int) {
 
 // editKey handles a key in the command editor. It reports true when the line
 // is to be run.
-func (m Model) editKey(k tea.KeyMsg) (Model, bool) {
+func (m Model) editKey(k tea.KeyPressMsg) (Model, bool) {
 	p := &m.pal
 	switch k.String() {
 	case "enter":
@@ -147,8 +147,8 @@ func (m Model) editKey(k tea.KeyMsg) (Model, bool) {
 			p.moveTo(len([]rune(p.line)))
 		}
 	default:
-		if k.Type == tea.KeyRunes || k.Type == tea.KeySpace {
-			p.insert(string(k.Runes))
+		if k.Text != "" {
+			p.insert(k.Text)
 		}
 	}
 	return m, false

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -123,7 +123,7 @@ func TestOrgViewsAndText(t *testing.T) {
 		t.Fatalf("view %q", v.name)
 	}
 	has(t, m, "PRINCIPAL ID", "42", "a@b.c", "e role")
-	if strings.Contains(m.View(), "-----") {
+	if strings.Contains(plain(m), "-----") {
 		t.Error("separator line shown")
 	}
 	m = press(m, "e")
@@ -297,13 +297,13 @@ func TestMouse(t *testing.T) {
 	c := newCapturer()
 	m := start(newFake(), c.opts())
 	click := func(m Model, y int) Model {
-		return drain(m, tea.MouseMsg{X: 3, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+		return drain(m, tea.MouseReleaseMsg{X: 3, Y: y, Button: tea.MouseLeft})
 	}
-	m = drain(m, tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m = drain(m, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if m.cursor != 1 {
 		t.Fatalf("wheel down: %d", m.cursor)
 	}
-	m = drain(m, tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	m = drain(m, tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m = click(m, bodyTop+1)
 	if m.cursor != 1 || m.screen != screenProjects {
 		t.Fatalf("click selects: %d", m.cursor)
@@ -313,7 +313,7 @@ func TestMouse(t *testing.T) {
 		t.Fatal("second click does not open")
 	}
 	m = press(m, "esc", "esc")
-	m = drain(m, tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = drain(m, tea.MouseClickMsg{Button: tea.MouseLeft})
 	m = click(m, 0)
 	m = press(m, "2")
 	m = click(m, bodyTop+2)
@@ -328,7 +328,7 @@ func TestMouse(t *testing.T) {
 	m = click(m, bodyTop+1)
 	m = click(m, bodyTop+30)
 	m.pal.open = true
-	if next, _ := m.mouse(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress}); next.(Model).vw.cursor != 0 {
+	if next, _ := m.mouse(tea.MouseWheelMsg{Button: tea.MouseWheelDown}); next.(Model).vw.cursor != 0 {
 		t.Fatal("mouse acts under the palette")
 	}
 }

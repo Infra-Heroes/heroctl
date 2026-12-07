@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
-func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.confirm != "" {
 		return m.confirmKey(k)
 	}
@@ -95,7 +95,7 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m Model) confirmKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) confirmKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	action, args := m.confirm, m.pending
 	m.confirm, m.pending = "", nil
 	if k.String() != "y" {
@@ -117,7 +117,7 @@ func (m Model) confirmKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // tabKey switches tabs: tab and shift+tab everywhere, digits pick one, and
 // on an app left and right too.
-func (m Model) tabKey(k tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
+func (m Model) tabKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 	n := len(m.tabNames())
 	t := m.tab
 	switch s := k.String(); {
@@ -156,7 +156,7 @@ func (m Model) setTab(t int) (Model, tea.Cmd) {
 }
 
 // projectsKey handles the keys of the project list.
-func (m Model) projectsKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) projectsKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.tab != 0 {
 		return m, nil
 	}
@@ -172,7 +172,7 @@ func (m Model) projectsKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // appsKey handles the keys of a project's app list.
-func (m Model) appsKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) appsKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.tab != 0 {
 		return m, nil
 	}
@@ -186,7 +186,7 @@ func (m Model) appsKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // appKey handles the keys that act on the open app.
-func (m Model) appKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "a":
 		m.auto = !m.auto
@@ -251,18 +251,18 @@ func (m Model) appArgs(args ...string) []string {
 	return append(args, m.app.AppName, "--project", m.project.Name)
 }
 
-func (m Model) filterKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch k.Type {
-	case tea.KeyEnter:
+func (m Model) filterKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "enter":
 		m.filtering = false
-	case tea.KeyEsc, tea.KeyCtrlC:
+	case "esc", "ctrl+c":
 		m.filtering, m.filter = false, ""
-	case tea.KeyBackspace:
+	case "backspace":
 		if r := []rune(m.filter); len(r) > 0 {
 			m.filter = string(r[:len(r)-1])
 		}
-	case tea.KeyRunes, tea.KeySpace:
-		m.filter += string(k.Runes)
+	default:
+		m.filter += k.Text
 	}
 	m.cursor, m.scroll = 0, 0
 	return m, nil

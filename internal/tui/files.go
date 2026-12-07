@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // filesView browses the volumes an app has mounted, one folder at a time.
@@ -58,7 +58,7 @@ func fileRows(vs viewState) viewState {
 
 // filesKey walks the folders: enter opens the selected one, backspace goes
 // up.
-func (m Model) filesKey(k tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
+func (m Model) filesKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 	switch k.String() {
 	case "enter":
 		r, ok := m.selectedRow()

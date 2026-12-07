@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -186,45 +186,50 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.pal.open || m.orgs.open || m.showHelp || m.confirm != "" {
 		return m, nil
 	}
-	switch msg.Button {
-	case tea.MouseButtonWheelUp:
-		if msg.Action == tea.MouseActionPress {
+	switch msg := msg.(type) {
+	case tea.MouseWheelMsg:
+		switch msg.Button {
+		case tea.MouseWheelUp:
 			m.move(-1)
-		}
-	case tea.MouseButtonWheelDown:
-		if msg.Action == tea.MouseActionPress {
+		case tea.MouseWheelDown:
 			m.move(1)
 		}
-	case tea.MouseButtonLeft:
-		if msg.Action != tea.MouseActionRelease {
+	case tea.MouseReleaseMsg:
+		if msg.Button != tea.MouseLeft {
 			return m, nil
 		}
-		if msg.Y == tabsLine {
-			if t := m.tabAt(msg.X); t >= 0 {
-				return m.setTab(t)
+		return m.click(msg.X, msg.Y)
+	}
+	return m, nil
+}
+
+// click handles a left click at column x of screen line y.
+func (m Model) click(x, y int) (tea.Model, tea.Cmd) {
+	if y == tabsLine {
+		if t := m.tabAt(x); t >= 0 {
+			return m.setTab(t)
+		}
+		return m, nil
+	}
+	row := y - bodyTop
+	if _, ok := m.currentView(); ok {
+		row += m.viewStart(len(m.visibleRows())) - 1 // the header line
+		if row >= 0 && row < len(m.visibleRows()) {
+			if row == m.vw.cursor {
+				return m, nil
 			}
-			return m, nil
+			m.vw.cursor = row
 		}
-		row := msg.Y - bodyTop
-		if _, ok := m.currentView(); ok {
-			row += m.viewStart(len(m.visibleRows())) - 1 // the header line
-			if row >= 0 && row < len(m.visibleRows()) {
-				if row == m.vw.cursor {
-					return m, nil
-				}
-				m.vw.cursor = row
-			}
-			return m, nil
+		return m, nil
+	}
+	if m.screen == screenProjects && m.tab == 1 {
+		row-- // header line of the overview
+	}
+	if m.screen != screenApp && row >= 0 && row < m.listLen() {
+		if row == m.cursor {
+			return m.open() // a click on the selected row opens it
 		}
-		if m.screen == screenProjects && m.tab == 1 {
-			row-- // header line of the overview
-		}
-		if m.screen != screenApp && row >= 0 && row < m.listLen() {
-			if row == m.cursor {
-				return m.open() // a click on the selected row opens it
-			}
-			m.cursor = row
-		}
+		m.cursor = row
 	}
 	return m, nil
 }

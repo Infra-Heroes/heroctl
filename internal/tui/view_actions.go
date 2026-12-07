@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // runAction carries out a view action.
@@ -56,7 +56,7 @@ func (m Model) runArgs(args []string) tea.Cmd {
 	return tea.ExecProcess(m.opt.Run(args), func(err error) tea.Msg { return commandDoneMsg{err} })
 }
 
-func (m Model) viewKey(k tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
+func (m Model) viewKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd, bool) {
 	v, ok := m.currentView()
 	if !ok {
 		return m, nil, false

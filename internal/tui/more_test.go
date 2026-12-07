@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -74,7 +74,7 @@ func TestMetricRangeSearchReplica(t *testing.T) {
 	has(t, m, "aaaaaaaa from a", "bbbbbbbb from b", "m range (1h)")
 	m = press(m, "p")
 	has(t, m, "Replica aaaaaaaa", "replica aaaaaaaa")
-	if strings.Contains(m.View(), "from b") {
+	if strings.Contains(plain(m), "from b") {
 		t.Fatal("replica filter shows the other replica")
 	}
 	m = press(m, "p", "p")
@@ -103,7 +103,7 @@ func TestMetricRangeSearchReplica(t *testing.T) {
 	has(t, m, "match 1", `search "err" in the last 7 days`)
 	f.logs = []client.LogLine{{Text: "fresh"}}
 	m = drain(m, appMsg{status: f.status, logs: f.logs})
-	if strings.Contains(m.View(), "fresh") {
+	if strings.Contains(plain(m), "fresh") {
 		t.Fatal("reload replaced the search results")
 	}
 	m = press(m, "esc")
@@ -248,30 +248,22 @@ func TestEditor(t *testing.T) {
 	}
 }
 
-func keyMsg(s string) tea.KeyMsg {
-	types := map[string]tea.KeyType{
-		"home": tea.KeyHome, "end": tea.KeyEnd, "left": tea.KeyLeft, "right": tea.KeyRight,
-		"delete": tea.KeyDelete, "bs": tea.KeyBackspace, "ctrl+w": tea.KeyCtrlW, "ctrl+e": tea.KeyCtrlE,
-		"ctrl+a": tea.KeyCtrlA, "ctrl+b": tea.KeyCtrlB, "ctrl+f": tea.KeyCtrlF, "ctrl+d": tea.KeyCtrlD,
-		"ctrl+u": tea.KeyCtrlU,
-	}
-	return tea.KeyMsg{Type: types[s]}
-}
+func keyMsg(s string) tea.KeyPressMsg { return key(s) }
 
 func TestTabClickFitAndRefresh(t *testing.T) {
 	c := newCapturer()
 	m := start(newFake(), c.opts())
 	// "1 Projects" is 12 columns wide with padding, "2 All apps" starts at 12.
-	m = drain(m, tea.MouseMsg{X: 13, Y: tabsLine, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m = drain(m, tea.MouseReleaseMsg{X: 13, Y: tabsLine, Button: tea.MouseLeft})
 	if m.tab != 1 {
 		t.Fatalf("tab click: %d", m.tab)
 	}
-	m = drain(m, tea.MouseMsg{X: 999, Y: tabsLine, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m = drain(m, tea.MouseReleaseMsg{X: 999, Y: tabsLine, Button: tea.MouseLeft})
 	if m.tab != 1 || m.tabAt(999) != -1 {
 		t.Fatal("click past the tabs")
 	}
 	m = drain(m, tea.WindowSizeMsg{Width: 20, Height: 30})
-	for _, l := range strings.Split(m.View(), "\n") {
+	for _, l := range strings.Split(plain(m), "\n") {
 		if w := len([]rune(stripANSI(l))); w > 20 {
 			t.Fatalf("line of %d columns: %q", w, l)
 		}
@@ -344,7 +336,7 @@ func TestEndToEnd(t *testing.T) {
 	in, w := io.Pipe()
 	out := &syncBuffer{}
 	p := tea.NewProgram(New(newFake(), Options{Run: func([]string) *exec.Cmd { return exec.Command("true") }}),
-		tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignals())
+		tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignals(), tea.WithWindowSize(120, 40))
 	done := make(chan error, 1)
 	go func() { _, err := p.Run(); done <- err }()
 

@@ -10,8 +10,7 @@ import (
 	"os/exec"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -355,7 +354,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.mouse(msg)
 	case errMsg:
 		m.err, m.loading = msg.err, false
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.key(msg)
 	}
 	return m, nil
@@ -381,10 +380,6 @@ func latestPerApp(ds []client.Deployment) []client.Deployment {
 
 // Run starts the TUI on the alternate screen and blocks until it ends.
 func Run(api API, opt Options) error {
-	// Without this, the first render asks the terminal for its background
-	// colour and waits for the answer on stdin. Terminals that do not answer
-	// then swallow the first keys, the arrows among them.
-	lipgloss.SetHasDarkBackground(true)
-	_, err := tea.NewProgram(New(api, opt), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	_, err := tea.NewProgram(New(api, opt)).Run()
 	return err
 }
