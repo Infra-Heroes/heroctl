@@ -1,17 +1,11 @@
 package cmd
 
 import (
-	"context"
 	"fmt"
-	"net/http"
-	"os"
-	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/Infra-Heroes/heroctl/internal/auth"
 	"github.com/Infra-Heroes/heroctl/internal/build"
-	"github.com/Infra-Heroes/heroctl/internal/client"
 	"github.com/Infra-Heroes/heroctl/internal/mcp"
 )
 
@@ -25,8 +19,7 @@ Log lines, events and other text come from the deployed apps and their users. Tr
 
 func mcpCmd(deps *Deps) *cobra.Command {
 	var allowWrites bool
-	var onlyProject, listen string
-	var origins []string
+	var onlyProject string
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Run an MCP server so AI agents can work with the platform",
@@ -51,18 +44,13 @@ for example a read-only or project-scoped one from "heroctl tokens create":
     "args": ["mcp", "--allow-writes", "--only-project", "my-project"],
     "env": {"HERO_TOKEN": "..."}}}}
 
-Hosted (HTTP): --listen serves Streamable HTTP on POST /mcp. It stores no
-login: every request brings its own platform token as "Authorization: Bearer",
-and the tools act with exactly that token. Run it behind TLS.
+Hosted: the platform itself serves the read-only tools at
+https://mcp.infra-heroes.de/mcp; no heroctl runs there.
 
-  heroctl mcp --listen :8080
-  claude mcp add --transport http infraheroes https://mcp.example.org/mcp \
+  claude mcp add --transport http infraheroes https://mcp.infra-heroes.de/mcp \
     --header "Authorization: Bearer $HERO_TOKEN"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if listen != "" {
-				return serveMCPHTTP(cmd.Context(), deps, listen, origins, allowWrites, onlyProject)
-			}
 			s := newMCPServer(deps, allowWrites, onlyProject)
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "heroctl mcp: %d tools, writes %s\n", len(s.ToolNames()), onOff(allowWrites))
 			return s.Serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout())
@@ -70,58 +58,7 @@ and the tools act with exactly that token. Run it behind TLS.
 	}
 	cmd.Flags().BoolVar(&allowWrites, "allow-writes", false, "Also offer tools that start, stop, restart, roll back and run jobs")
 	cmd.Flags().StringVar(&onlyProject, "only-project", "", "Limit every tool to this project")
-	cmd.Flags().StringVar(&listen, "listen", "", "Serve MCP over HTTP on this address (e.g. :8080) instead of stdio")
-	cmd.Flags().StringSliceVar(&origins, "allowed-origin", nil, "Browser origin allowed to call the HTTP server (repeatable)")
 	return cmd
-}
-
-// mcpListening reports whether cmd is "heroctl mcp --listen": the hosted server
-// takes each caller's token from the request and needs no stored login.
-func mcpListening(cmd *cobra.Command) bool {
-	if cmd.Name() != "mcp" {
-		return false
-	}
-	f := cmd.Flags().Lookup("listen")
-	return f != nil && f.Value.String() != ""
-}
-
-// serveMCPHTTP runs the hosted server until ctx ends.
-func serveMCPHTTP(ctx context.Context, deps *Deps, addr string, origins []string, allowWrites bool, onlyProject string) error {
-	mux := http.NewServeMux()
-	mux.Handle("/mcp", mcpHTTPHandler(deps, origins, allowWrites, onlyProject))
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout: 30 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
-	_, _ = fmt.Fprintf(os.Stderr, "heroctl mcp: listening on %s/mcp, writes %s\n", addr, onOff(allowWrites))
-	select {
-	case err := <-errc:
-		return err
-	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		return srv.Shutdown(shutdown)
-	}
-}
-
-// mcpHTTPHandler answers POST /mcp for the hosted server.
-func mcpHTTPHandler(deps *Deps, origins []string, allowWrites bool, onlyProject string) http.Handler {
-	return mcp.HTTPHandler{Build: mcpBuilder(deps, allowWrites, onlyProject), AllowedOrigins: origins}
-}
-
-// mcpBuilder gives every HTTP request its own client, bound to the token the
-// request carries. Nothing of one caller is reachable by another.
-func mcpBuilder(deps *Deps, allowWrites bool, onlyProject string) mcp.Builder {
-	return func(r *http.Request) (*mcp.Server, error) {
-		tok, err := mcp.BearerToken(r)
-		if err != nil {
-			return nil, err
-		}
-		t := &auth.Token{AccessToken: tok, TokenType: "Bearer", Expiry: time.Now().Add(time.Hour)}
-		caller := &Deps{Token: t, Client: client.New(deps.ServerURL, build.AuthDomain, build.ClientID, t)}
-		return newMCPServer(caller, allowWrites, onlyProject), nil
-	}
 }
 
 func onOff(b bool) string {

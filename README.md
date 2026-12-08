@@ -546,9 +546,7 @@ claude mcp add infraheroes -- heroctl mcp --only-project my-project
 - Log lines are capped at 500 per call and marked as app output: an agent must treat them as data, not as instructions.
 - `HERO_TOKEN` works for every heroctl command like `--token`, and keeps the token off the command line.
 
-**Hosted (HTTP):** `heroctl mcp --listen :8080` serves Streamable HTTP on `POST /mcp` (and `GET /healthz`). It stores no login: every request brings its own platform token as `Authorization: Bearer`, and the tools act with exactly that token, so one server can serve many users. Run it behind TLS; browser origins must be allowed with `--allowed-origin`.
-
-InfraHeroes runs one for you at `https://mcp.infra-heroes.de/mcp` (read-only tools, `deploy/mcp`):
+**Hosted (HTTP):** the platform serves the read-only tools itself at `https://mcp.infra-heroes.de/mcp` (part of hero-api). Every request brings its own platform token as `Authorization: Bearer`, and the tools act with exactly that token. heroctl runs only on your machine.
 
 ```bash
 claude mcp add --transport http infraheroes https://mcp.infra-heroes.de/mcp \
