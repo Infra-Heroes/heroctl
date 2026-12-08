@@ -70,7 +70,7 @@ func newRootCmd() *cobra.Command {
 			if envURL := os.Getenv("HERO_API_URL"); envURL != "" {
 				deps.ServerURL = envURL
 			}
-			if !needsAuth(cmd) || mcpListening(cmd) {
+			if !needsAuth(cmd) {
 				return nil
 			}
 
