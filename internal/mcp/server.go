@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -39,7 +40,10 @@ type Tool struct {
 	ReadOnly bool
 	// Destructive marks a tool whose change is hard to undo (stop, rollback).
 	Destructive bool
-	Handler     func(ctx context.Context, args map[string]any) (any, error)
+	// Idempotent marks a tool that does nothing more when called again with
+	// the same arguments. Read-only tools always are.
+	Idempotent bool
+	Handler    func(ctx context.Context, args map[string]any) (any, error)
 }
 
 // Server holds the tools and answers requests.
@@ -171,12 +175,15 @@ func (s *Server) list() []map[string]any {
 		}
 		out = append(out, map[string]any{
 			"name":        t.Name,
+			"title":       title(t.Name),
 			"description": t.Description,
 			"inputSchema": schema,
 			"annotations": map[string]any{
 				"readOnlyHint":    t.ReadOnly,
 				"destructiveHint": t.Destructive,
+				"idempotentHint":  t.ReadOnly || t.Idempotent,
 				"openWorldHint":   false,
+				"title":           title(t.Name),
 			},
 		})
 	}
@@ -220,4 +227,13 @@ func textResult(text string, isError bool) map[string]any {
 		"content": []map[string]any{{"type": "text", "text": text}},
 		"isError": isError,
 	}
+}
+
+// title turns a tool name such as list_projects into "List projects".
+func title(name string) string {
+	t := strings.ReplaceAll(name, "_", " ")
+	if t == "" {
+		return t
+	}
+	return strings.ToUpper(t[:1]) + t[1:]
 }

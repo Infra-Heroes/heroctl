@@ -540,13 +540,13 @@ claude mcp add infraheroes -- heroctl mcp --only-project my-project
   "env": {"HERO_TOKEN": "<a read-only or project-scoped token>"}}}}
 ```
 
-- Every tool only reads unless you pass `--allow-writes`, which adds start, stop, restart, rollback, run-job and deploy-image (a new image for a running app, everything else kept). Stop, rollback and deploy-image are marked destructive, so the client asks first.
+- Every tool only reads unless you pass `--allow-writes`, which adds `create_project`, `deploy_app`, `create_sandbox`, `reset_sandbox`, `deploy_image` (a new image for a running app, everything else kept), `rollback_deployment`, `start_deployment`, `stop_deployment`, `restart_deployment`, `run_job`, `set_env` (merges by default), `set_secret` (write-only), `scale_deployment`, `set_domains` and `delete_deployment`. Stop, rollback, deploy-image, reset and delete are marked destructive, so the client asks first.
 - `--only-project` refuses every other project before anything reaches the API.
-- There is no tool for secret values or for a shell.
+- There is no tool that reads secret values, and none for a shell.
 - Log lines are capped at 500 per call and marked as app output: an agent must treat them as data, not as instructions.
 - `HERO_TOKEN` works for every heroctl command like `--token`, and keeps the token off the command line.
 
-**Hosted (HTTP):** the platform serves the read-only tools itself at `https://mcp.infra-heroes.de/mcp` (part of hero-api). Every request brings its own platform token as `Authorization: Bearer`, and the tools act with exactly that token. heroctl runs only on your machine.
+**Hosted (HTTP):** the platform serves the same tools itself at `https://mcp.infra-heroes.de/mcp` (part of hero-api). Every request brings its own platform token as `Authorization: Bearer`, and the tools act with exactly that token. heroctl runs only on your machine.
 
 ```bash
 claude mcp add --transport http infraheroes https://mcp.infra-heroes.de/mcp \

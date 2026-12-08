@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,16 +24,24 @@ func (f *fakeAPI) server(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+		b, _ := io.ReadAll(r.Body)
+		f.calls = append(f.calls, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Hero-Approval")+" "+string(b))
 		f.mu.Unlock()
 		p := r.URL.Path
-		if f.fail && p != "/api/v1/projects" {
+		if f.fail && (p != "/api/v1/projects" || r.Method == http.MethodPost) {
 			http.Error(w, `{"error":"nope"}`, http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		var body string
 		switch {
+		case r.Method == http.MethodPost && p == "/api/v1/projects":
+			body = `{"id":"p3","name":"new"}`
+		case r.Method == http.MethodPost && strings.HasSuffix(p, "/deployments"):
+			body = `{"app_name":"box","kind":"sandbox","status":"pending","hostname":"box.heroapp.run"}`
+		case r.Method != http.MethodGet && (strings.HasSuffix(p, "/reset") || strings.HasSuffix(p, "/resources") ||
+			strings.HasSuffix(p, "/domains") || strings.HasSuffix(p, "/env") || strings.HasSuffix(p, "/secrets")):
+			body = `{}`
 		case p == "/api/v1/orgs/me":
 			body = `{"ID":"o1","Name":"acme"}`
 		case strings.HasSuffix(p, "/balance"):
@@ -60,7 +69,7 @@ func (f *fakeAPI) server(t *testing.T) *httptest.Server {
 		case strings.HasSuffix(p, "/restart"), strings.HasSuffix(p, "/start"):
 			body = `{"app_name":"api","status":"pending"}`
 		case strings.Contains(p, "/deployments/"):
-			body = `{"app_name":"api","image":"img:1","status":"running"}`
+			body = `{"app_name":"api","image":"img:1","status":"running","env":{"A":"1","B":"secret:B"}}`
 		default:
 			http.NotFound(w, r)
 			return
@@ -116,11 +125,11 @@ func TestMCPReadsByDefaultAndWritesOnlyWhenAllowed(t *testing.T) {
 			t.Errorf("read-only server offers %s", n)
 		}
 	}
-	if len(rw) != len(ro)+6 {
-		t.Fatalf("writes add six tools: %v", rw)
+	if len(rw) != len(ro)+15 {
+		t.Fatalf("writes add 15 tools: %v", rw)
 	}
 	for _, n := range rw {
-		if strings.Contains(n, "secret") && n != "list_secret_names" || strings.Contains(n, "exec") {
+		if strings.Contains(n, "secret") && n != "list_secret_names" && n != "set_secret" || strings.Contains(n, "exec") {
 			t.Errorf("no tool may hand out secrets or a shell: %s", n)
 		}
 	}

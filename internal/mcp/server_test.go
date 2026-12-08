@@ -73,6 +73,12 @@ func TestToolsListCarriesHints(t *testing.T) {
 	if byName["fail"]["annotations"].(map[string]any)["destructiveHint"] != true {
 		t.Error("fail is destructive")
 	}
+	if byName["echo"]["annotations"].(map[string]any)["idempotentHint"] != true || byName["fail"]["annotations"].(map[string]any)["idempotentHint"] != false {
+		t.Error("idempotentHint")
+	}
+	if title("list_projects") != "List projects" || title("") != "" || byName["echo"]["title"] != "Echo" {
+		t.Error("title")
+	}
 	if byName["text"]["inputSchema"].(map[string]any)["type"] != "object" {
 		t.Error("a tool without schema gets an empty object schema")
 	}
