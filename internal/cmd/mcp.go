@@ -81,7 +81,12 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 	proj := map[string]any{"type": "string", "description": "Project name"}
 	app := map[string]any{"type": "string", "description": "App name of the deployment"}
 	schema := func(props map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
+		// "required" must be an array or absent: null breaks strict clients.
+		sc := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
+		if len(required) > 0 {
+			sc["required"] = required
+		}
+		return sc
 	}
 	appSchema := func(extra map[string]any) map[string]any {
 		props := map[string]any{"project": proj, "app": app}

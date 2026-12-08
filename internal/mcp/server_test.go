@@ -114,7 +114,7 @@ func TestBadMessages(t *testing.T) {
 	r := serve(t, testServer(),
 		`not json`,
 		`{"jsonrpc":"1.0","id":1,"method":"ping"}`,
-		`{"jsonrpc":"2.0","id":2,"method":"resources/list"}`)
+		`{"jsonrpc":"2.0","id":2,"method":"sampling/createMessage"}`)
 	for i, want := range []float64{codeParse, codeInvalidRequest, codeMethodNotFound} {
 		if got := r[i]["error"].(map[string]any)["code"].(float64); got != want {
 			t.Errorf("message %d: code %v, want %v", i, got, want)
@@ -159,5 +159,18 @@ func TestArgumentHelpers(t *testing.T) {
 	}
 	if got := New("a", "b", "").ToolNames(); len(got) != 0 {
 		t.Error(got)
+	}
+}
+
+// The server has no prompts or resources; it says so instead of an error.
+func TestEmptyPromptsAndResources(t *testing.T) {
+	r := serve(t, testServer(),
+		`{"jsonrpc":"2.0","id":1,"method":"prompts/list"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"resources/list"}`)
+	if p := r[0]["result"].(map[string]any)["prompts"].([]any); len(p) != 0 {
+		t.Errorf("prompts %v", p)
+	}
+	if p := r[1]["result"].(map[string]any)["resources"].([]any); len(p) != 0 {
+		t.Errorf("resources %v", p)
 	}
 }

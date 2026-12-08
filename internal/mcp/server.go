@@ -142,6 +142,10 @@ func (s *Server) handle(ctx context.Context, line []byte) (response, bool) {
 		}
 	case "ping":
 		resp.Result = map[string]any{}
+	case "prompts/list":
+		resp.Result = map[string]any{"prompts": []any{}}
+	case "resources/list":
+		resp.Result = map[string]any{"resources": []any{}}
 	case "tools/list":
 		resp.Result = map[string]any{"tools": s.list()}
 	case "tools/call":

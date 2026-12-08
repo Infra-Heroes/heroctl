@@ -200,3 +200,15 @@ func TestMCPEmptyLogs(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+// "required" is an array or absent, never null: strict clients reject null.
+func TestMCPSchemasHaveNoNullRequired(t *testing.T) {
+	s := newMCPServer(&Deps{}, true, "")
+	out := new(bytes.Buffer)
+	if err := s.Serve(context.Background(), strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`+"\n"), out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), `"required":null`) {
+		t.Fatalf("null required in %s", out.String())
+	}
+}
