@@ -77,8 +77,20 @@ func (t *mcpTools) deployments(ctx context.Context, args map[string]any) (any, e
 	if err != nil {
 		return nil, err
 	}
-	out := make([]map[string]any, 0, len(ds))
+	// The API lists every deploy, oldest first; the newest row of each app
+	// is its current state, older ones are revisions (list_revisions).
+	idx := map[string]int{}
+	var current []client.Deployment
 	for _, d := range ds {
+		if i, seen := idx[d.AppName]; seen {
+			current[i] = d
+			continue
+		}
+		idx[d.AppName] = len(current)
+		current = append(current, d)
+	}
+	out := make([]map[string]any, 0, len(current))
+	for _, d := range current {
 		out = append(out, deploymentView(d))
 	}
 	return map[string]any{"deployments": out}, nil

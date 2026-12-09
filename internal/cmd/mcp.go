@@ -95,7 +95,7 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 		InputSchema: schema(map[string]any{}),
 		Handler:     t.projects})
 	s.Add(mcp.Tool{Name: "list_deployments", ReadOnly: true,
-		Description: "All deployments (apps, databases, sandboxes) of a project with image, status, vCPU, memory and public url. Use get_deployment for the health of one.",
+		Description: "The apps, databases and sandboxes of a project, each with its current image, status, vCPU, memory and public url. Use get_deployment for the health of one and list_revisions for earlier versions.",
 		InputSchema: schema(map[string]any{"project": proj}, "project"),
 		Handler:     t.deployments})
 	s.Add(mcp.Tool{Name: "get_deployment", ReadOnly: true,

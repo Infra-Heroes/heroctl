@@ -49,7 +49,7 @@ func (f *fakeAPI) server(t *testing.T) *httptest.Server {
 		case p == "/api/v1/projects":
 			body = `[{"id":"p1","name":"web"},{"id":"p2","name":"other"}]`
 		case strings.HasSuffix(p, "/deployments"):
-			body = `[{"app_name":"api","image":"img:1","status":"running","cpu":1,"memory_mb":256}]`
+			body = `[{"app_name":"api","image":"img:0","status":"stopped"},{"app_name":"api","image":"img:1","status":"running","cpu":1,"memory_mb":256}]`
 		case strings.HasSuffix(p, "/status"):
 			body = `{"nomad_status":"running","healthy":true}`
 		case strings.Contains(p, "/logs/history"):
@@ -219,5 +219,13 @@ func TestMCPSchemasHaveNoNullRequired(t *testing.T) {
 	}
 	if strings.Contains(out.String(), `"required":null`) {
 		t.Fatalf("null required in %s", out.String())
+	}
+}
+
+func TestMCPListDeploymentsShowsOnlyTheCurrentRowPerApp(t *testing.T) {
+	deps := newTestDeps((&fakeAPI{}).server(t))
+	text, isErr := mcpCall(t, deps, false, "", "list_deployments", map[string]any{"project": "web"})
+	if isErr || strings.Contains(text, "img:0") || strings.Count(text, `"app": "api"`) != 1 {
+		t.Fatalf("%v %s", isErr, text)
 	}
 }
