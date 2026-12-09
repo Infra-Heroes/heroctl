@@ -146,6 +146,7 @@ func TestBalanceCmd(t *testing.T) {
 		case "/api/v1/orgs/org-1/balance":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"balance_micro_eur": 12_500_000, "balance_eur": 12.5,
+				"burn_micro_eur_hour": 15_000, "hours_left": 833.3,
 			})
 		default:
 			t.Errorf("unexpected path %q", r.URL.Path)
@@ -164,7 +165,7 @@ func TestBalanceCmd(t *testing.T) {
 	}
 
 	got := out.String()
-	for _, want := range []string{"demo", "org-1", "12.50 EUR"} {
+	for _, want := range []string{"demo", "org-1", "12.50 EUR", "Per hour:  0.02 EUR", "about 34 days"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output %q missing %q", got, want)
 		}
@@ -243,4 +244,13 @@ func runCmd(t *testing.T, srv *httptest.Server, build func(*Deps) *cobra.Command
 		t.Fatalf("execute: %v", err)
 	}
 	return out.String()
+}
+
+func TestRoughDuration(t *testing.T) {
+	if got := roughDuration(30.5); got != "30 hours" {
+		t.Errorf("30.5h = %q", got)
+	}
+	if got := roughDuration(100); got != "4 days" {
+		t.Errorf("100h = %q", got)
+	}
 }

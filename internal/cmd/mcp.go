@@ -87,7 +87,7 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 	schema, appSchema := mcpSchema, mcpAppSchema
 
 	s.Add(mcp.Tool{Name: "get_balance", ReadOnly: true,
-		Description: "The organisation's prepaid balance in euros: total, the part that can still be spent and promotional credit. Check it before deploying: deployments cannot start at a zero balance; get_pricing has the hourly rates.",
+		Description: "The organisation's prepaid balance in euros (total, spendable, promotional), what everything running costs per hour now and how many hours the balance lasts. Check it before deploying: deployments cannot start at a zero balance.",
 		InputSchema: schema(map[string]any{}),
 		Handler:     t.balance})
 	s.Add(mcp.Tool{Name: "list_projects", ReadOnly: true,

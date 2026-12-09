@@ -51,6 +51,12 @@ func (t *mcpTools) balance(ctx context.Context, _ map[string]any) (any, error) {
 		out["spendable_eur"] = formatEuro(*b.SpendableMicroEUR)
 		out["promotional_eur"] = formatEuro(b.PromotionalMicroEUR)
 	}
+	if b.BurnMicroEURHour != nil {
+		out["cost_per_hour_eur"] = formatEuro(*b.BurnMicroEURHour)
+	}
+	if b.HoursLeft != nil {
+		out["hours_left"] = int64(*b.HoursLeft)
+	}
 	return out, nil
 }
 

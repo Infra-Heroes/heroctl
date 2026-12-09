@@ -45,7 +45,7 @@ func (f *fakeAPI) server(t *testing.T) *httptest.Server {
 		case p == "/api/v1/orgs/me":
 			body = `{"ID":"o1","Name":"acme"}`
 		case strings.HasSuffix(p, "/balance"):
-			body = `{"balance_micro_eur":12500000,"spendable_credit_micro_eur":10000000,"promotional_credit_micro_eur":2500000}`
+			body = `{"balance_micro_eur":12500000,"spendable_credit_micro_eur":10000000,"promotional_credit_micro_eur":2500000,"burn_micro_eur_hour":7500,"hours_left":1333.3}`
 		case p == "/api/v1/projects":
 			body = `[{"id":"p1","name":"web"},{"id":"p2","name":"other"}]`
 		case strings.HasSuffix(p, "/deployments"):
@@ -140,7 +140,7 @@ func TestMCPReadTools(t *testing.T) {
 	deps := newTestDeps(f.server(t))
 	app := map[string]any{"project": "web", "app": "api"}
 	for tool, want := range map[string]string{
-		"get_balance":       `"spendable_eur"`,
+		"get_balance":       `"cost_per_hour_eur": "0.01"`,
 		"list_projects":     `"other"`,
 		"list_deployments":  `"img:1"`,
 		"get_deployment":    `"healthy": true`,

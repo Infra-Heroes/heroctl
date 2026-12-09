@@ -37,6 +37,11 @@ type Balance struct {
 	// follows a balance hitting zero. Empty means not in grace, so its absence
 	// needs no separate check.
 	GraceUntil string `json:"grace_until"`
+	// BurnMicroEURHour is what everything running costs per hour now, and
+	// HoursLeft how long the balance lasts at that rate. Nil from older APIs;
+	// HoursLeft also while nothing costs.
+	BurnMicroEURHour *int64   `json:"burn_micro_eur_hour"`
+	HoursLeft        *float64 `json:"hours_left"`
 }
 
 // LedgerEntry is one row of the balance history.

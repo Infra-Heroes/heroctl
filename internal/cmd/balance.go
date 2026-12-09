@@ -133,6 +133,12 @@ limits are published by "heroctl pricing".`,
 					_, _ = fmt.Fprintf(out, "Spendable: %s EUR\n", formatEuro(*balance.SpendableMicroEUR))
 				}
 			}
+			if balance.BurnMicroEURHour != nil {
+				_, _ = fmt.Fprintf(out, "Per hour:  %s EUR\n", formatEuro(*balance.BurnMicroEURHour))
+				if balance.HoursLeft != nil && balance.BillingMode != "internal" {
+					_, _ = fmt.Fprintf(out, "Lasts:     about %s\n", roughDuration(*balance.HoursLeft))
+				}
+			}
 
 			// Only set while the org is inside the window that follows a
 			// balance hitting zero. Saying so is the whole point of the
@@ -288,4 +294,13 @@ func localDate(ts string) string {
 		return t.Local().Format("2006-01-02 15:04")
 	}
 	return ts
+}
+
+// roughDuration says how long a balance lasts the way a person would: in
+// days once it is more than two of them, in hours before that.
+func roughDuration(hours float64) string {
+	if hours > 48 {
+		return fmt.Sprintf("%d days", int(hours/24))
+	}
+	return fmt.Sprintf("%d hours", int(hours))
 }
