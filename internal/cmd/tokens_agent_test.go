@@ -55,7 +55,7 @@ func (a *tokenAPI) server(t *testing.T) *httptest.Server {
 		case r.URL.Path == "/api/v1/projects":
 			_, _ = w.Write([]byte(`[]`))
 		case r.URL.Path == "/api/v1/audit":
-			_, _ = w.Write([]byte(`{"entries":[{"action":"deployment.restarted","actor":"dominik","agent":"claude-code","target":"web","created_at":"2026-11-30T10:00:00Z"},{"action":"org.updated","actor":"dominik","created_at":"2026-11-30T09:00:00Z"}],"total":2}`))
+			_, _ = w.Write([]byte(`{"entries":[{"action":"deployment.restarted","actor":"dominik","agent":"claude-code","target":"web","created_at":"2026-11-30T10:00:00Z"},{"action":"org.updated","actor":"u9","actor_email":"ada@example.com","created_at":"2026-11-30T09:00:00Z"}],"total":2}`))
 		default:
 			http.Error(w, r.URL.Path, http.StatusNotFound)
 		}
@@ -121,7 +121,7 @@ func TestTokensListAndRevokeAgent(t *testing.T) {
 func TestAuditNamesTheAgent(t *testing.T) {
 	api := &tokenAPI{}
 	out, err := runTokenCmd(t, auditCmd(newTestDeps(api.server(t))))
-	if err != nil || !strings.Contains(out, "agent claude-code for dominik") {
+	if err != nil || !strings.Contains(out, "agent claude-code for dominik") || !strings.Contains(out, "ada@example.com") || strings.Contains(out, "u9") {
 		t.Fatalf("audit: %v\n%s", err, out)
 	}
 }

@@ -123,7 +123,7 @@ func orgTables(c *client.Client) map[string]tui.TableFunc {
 			}
 			t := tui.Table{Header: []string{"WHEN", "ACTION", "BY", "TARGET", "DETAIL"}}
 			for _, e := range l.Entries {
-				by := e.Actor
+				by := actorName(e.Actor, e.ActorEmail)
 				if e.Agent != "" {
 					by += " (agent " + e.Agent + ")"
 				}

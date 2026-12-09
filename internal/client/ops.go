@@ -13,14 +13,16 @@ import (
 // DeploymentEvent is one entry of a deployment's operational history: a start,
 // a stop, a restart, a resize, with its outcome.
 type DeploymentEvent struct {
-	ID        string `json:"id"`
-	Action    string `json:"action"`
-	Outcome   string `json:"outcome"`
-	Detail    string `json:"detail"`
-	VCPU      *int   `json:"vcpu"`
-	MemoryMB  *int   `json:"memory_mb"`
-	Actor     string `json:"actor"`
-	CreatedAt string `json:"created_at"`
+	ID       string `json:"id"`
+	Action   string `json:"action"`
+	Outcome  string `json:"outcome"`
+	Detail   string `json:"detail"`
+	VCPU     *int   `json:"vcpu"`
+	MemoryMB *int   `json:"memory_mb"`
+	Actor    string `json:"actor"`
+	// ActorEmail is set when the actor is a member of the organisation.
+	ActorEmail string `json:"actor_email"`
+	CreatedAt  string `json:"created_at"`
 }
 
 // DeploymentEvents is one page of events, newest first.
@@ -139,6 +141,8 @@ func (c *Client) ResizeVolume(ctx context.Context, projectID, volumeID string, s
 type AuditEntry struct {
 	Action string `json:"action"`
 	Actor  string `json:"actor"`
+	// ActorEmail is set when the actor is a member of the organisation.
+	ActorEmail string `json:"actor_email"`
 	// Agent names the AI agent whose token made the call; Actor is then the
 	// person it acts for.
 	Agent     string `json:"agent"`

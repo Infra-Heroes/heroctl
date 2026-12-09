@@ -160,7 +160,7 @@ func deploymentsEventsCmd(deps *Deps) *cobra.Command {
 			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "WHEN\tACTION\tOUTCOME\tBY\tDETAIL")
 			for _, e := range got.Events {
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", when(e.CreatedAt), e.Action, e.Outcome, dash(e.Actor), dash(e.Detail))
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", when(e.CreatedAt), e.Action, e.Outcome, dash(actorName(e.Actor, e.ActorEmail)), dash(e.Detail))
 			}
 			_ = tw.Flush()
 			if int(got.Total) > len(got.Events) {
@@ -211,7 +211,7 @@ about what changed and are left out; --all shows them as well.`,
 			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "WHEN\tACTION\tBY\tTARGET\tDETAIL")
 			for _, e := range entries {
-				by := dash(e.Actor)
+				by := dash(actorName(e.Actor, e.ActorEmail))
 				if e.Agent != "" {
 					by = fmt.Sprintf("agent %s for %s", e.Agent, by)
 				}
@@ -250,4 +250,13 @@ func collectAudit(ctx context.Context, deps *Deps, limit int, all bool) ([]clien
 		}
 	}
 	return out, nil
+}
+
+// actorName is the e-mail of the person behind an entry when the API knows
+// it, and the recorded sign-in id otherwise.
+func actorName(id, email string) string {
+	if email != "" {
+		return email
+	}
+	return id
 }
