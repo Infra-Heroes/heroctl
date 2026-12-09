@@ -93,7 +93,7 @@ func (t *mcpTools) createTools() []mcp.Tool {
 			}), "name"),
 			Handler: t.createSandbox},
 		{Name: "reset_sandbox", Destructive: true, Idempotent: true,
-			Description: "Return a sandbox to a fresh disk. Everything written inside it is lost; its name, size and env stay.",
+			Description: "Return a stopped sandbox to a fresh disk: call stop_deployment first, then start_deployment afterwards. Everything written inside it is lost; its name, size and env stay.",
 			InputSchema: mcpAppSchema(nil), Handler: t.send(http.MethodPost, "/reset", nil)},
 		{Name: "delete_deployment", Destructive: true, Idempotent: true,
 			Description: "Delete an app or sandbox for good, with its address. Cannot be undone; attached volumes stay. May need a person's approval.",
