@@ -23,7 +23,7 @@ working and every VM it created is stopped.
 heroctl agents approval NAME on makes its deploy, promote, rollback, stop and
 deletes wait for a person (heroctl approvals).`,
 	}
-	cmd.AddCommand(agentsBudgetCmd(deps), agentsKillCmd(deps), agentsApprovalCmd(deps))
+	cmd.AddCommand(agentsBudgetCmd(deps), agentsKillCmd(deps), agentsUnblockCmd(deps), agentsApprovalCmd(deps))
 	return cmd
 }
 
@@ -147,7 +147,10 @@ func agentsKillCmd(deps *Deps) *cobra.Command {
 Every token of the agent stops working at once, whoever in the organisation
 handed it out, and every VM the agent created is stopped. Stopped, not
 deleted: disks and data stay and a person can start the VMs again. Only an
-owner or admin can do this, and not with an agent token.`,
+owner or admin can do this, and not with an agent token.
+
+An agent that signs in through a connector (claude-ai, the Claude login) has
+no token: its logins are blocked until "heroctl agents unblock".`,
 		Example: `  heroctl agents kill claude-code
   heroctl agents kill claude-code --yes`,
 		Args: cobra.ExactArgs(1),
@@ -164,9 +167,36 @@ owner or admin can do this, and not with an agent token.`,
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Agent %s stopped: %d tokens revoked, %d VMs stopped.\n",
 				k.Agent, k.RevokedTokens, k.StoppedVMs)
+			if k.Blocked {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Its logins are blocked until: heroctl agents unblock %s\n", k.Agent)
+			}
 			return nil
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (for scripts)")
 	return cmd
+}
+
+func agentsUnblockCmd(deps *Deps) *cobra.Command {
+	return &cobra.Command{
+		Use:   "unblock <agent>",
+		Short: "Allow a connector agent again after an emergency stop",
+		Long: `Lifts the emergency stop of an agent that signs in through a connector,
+such as claude-ai (the Claude login). The VMs the stop stopped stay stopped.
+Only an owner or admin can do this.`,
+		Example: "  heroctl agents unblock claude-ai",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			u, err := deps.Client.UnblockAgent(cmd.Context(), args[0])
+			if err != nil {
+				return fmt.Errorf("unblock agent: %w", err)
+			}
+			if !u.Unblocked {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Agent %s was not blocked.\n", u.Agent)
+				return nil
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Agent %s may sign in again.\n", u.Agent)
+			return nil
+		},
+	}
 }

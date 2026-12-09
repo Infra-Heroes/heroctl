@@ -46,6 +46,24 @@ type AgentKill struct {
 	Agent         string `json:"agent"`
 	RevokedTokens int    `json:"revoked_tokens"`
 	StoppedVMs    int    `json:"stopped_vms"`
+	// Blocked is set for an agent that signs in through a connector (the
+	// Claude login): it has no token to revoke, so its logins are refused
+	// until UnblockAgent.
+	Blocked bool `json:"blocked"`
+}
+
+// AgentUnblock is the answer to lifting an agent's emergency stop.
+type AgentUnblock struct {
+	Agent     string `json:"agent"`
+	Unblocked bool   `json:"unblocked"`
+}
+
+// UnblockAgent lifts the emergency stop of a connector agent. The VMs the
+// stop stopped stay stopped.
+func (c *Client) UnblockAgent(ctx context.Context, agent string) (AgentUnblock, error) {
+	var out AgentUnblock
+	err := c.do(ctx, http.MethodPost, "/api/v1/agents/"+url.PathEscape(agent)+"/unblock", nil, &out)
+	return out, err
 }
 
 // KillAgent revokes every token of the agent in the organisation and stops

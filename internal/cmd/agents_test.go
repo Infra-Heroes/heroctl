@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -34,6 +35,11 @@ func (a *agentAPI) server(t *testing.T) *httptest.Server {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/agents/gone/kill":
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(`{"error":"only an owner or admin can stop an agent"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/agents/claude-ai/kill":
+			_, _ = w.Write([]byte(`{"agent":"claude-ai","revoked_tokens":0,"stopped_vms":1,"blocked":true}`))
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/unblock"):
+			agent := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/agents/"), "/unblock")
+			_, _ = w.Write([]byte(`{"agent":"` + agent + `","unblocked":` + strconv.FormatBool(agent == "claude-ai") + `}`))
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/kill"):
 			a.killed = append(a.killed, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/agents/"), "/kill"))
 			_, _ = w.Write([]byte(`{"agent":"claude-code","revoked_tokens":3,"stopped_vms":2}`))
@@ -140,5 +146,21 @@ func TestAgentsKill(t *testing.T) {
 	cmd.SetIn(strings.NewReader("y\n"))
 	if _, err := runTokenCmd(t, cmd, "kill", "claude-code"); err != nil || len(api.killed) != 2 {
 		t.Errorf("confirmed: %v %v", err, api.killed)
+	}
+}
+
+func TestAgentsKillAndUnblockAConnectorAgent(t *testing.T) {
+	deps := newTestDeps((&agentAPI{}).server(t))
+	out, err := runTokenCmd(t, agentsCmd(deps), "kill", "claude-ai", "--yes")
+	if err != nil || !strings.Contains(out, "heroctl agents unblock claude-ai") {
+		t.Fatalf("kill: %v %q", err, out)
+	}
+	out, err = runTokenCmd(t, agentsCmd(deps), "unblock", "claude-ai")
+	if err != nil || !strings.Contains(out, "Agent claude-ai may sign in again.") {
+		t.Fatalf("unblock: %v %q", err, out)
+	}
+	out, err = runTokenCmd(t, agentsCmd(deps), "unblock", "bot")
+	if err != nil || !strings.Contains(out, "Agent bot was not blocked.") {
+		t.Fatalf("unblock unblocked: %v %q", err, out)
 	}
 }
