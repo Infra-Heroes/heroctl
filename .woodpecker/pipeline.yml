@@ -22,16 +22,19 @@ steps:
   # copies of the install commands in every repository.
   lint:
     image: git.infra-heroes.de/infraheroes/ci-go:1
+    pull: true
     commands:
       - golangci-lint run --verbose --timeout 10m
 
   security:
     image: git.infra-heroes.de/infraheroes/ci-go:1
+    pull: true
     commands:
       - gosec ./...
 
   vulncheck:
     image: git.infra-heroes.de/infraheroes/ci-go:1
+    pull: true
     commands:
       - govulncheck ./...
 
