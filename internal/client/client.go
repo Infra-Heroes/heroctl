@@ -93,10 +93,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		if len(errResp.DomainVerification) > 0 {
 			return &DomainVerificationError{Message: errResp.Error, Pending: errResp.DomainVerification}
 		}
-		if errResp.Error != "" {
-			return fmt.Errorf("%s", errResp.Error)
-		}
-		return fmt.Errorf("server returned HTTP %d", resp.StatusCode)
+		return &StatusError{Code: resp.StatusCode, Message: errResp.Error}
 	}
 
 	if out != nil {
@@ -105,6 +102,24 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		}
 	}
 	return nil
+}
+
+// StatusError is an HTTP error answer from hero-api. Its text is the API's own
+// message (or the bare status), as it always was; the code is there for callers
+// that must tell "no such thing" from "try again", like a wait that should not
+// keep polling for a deployment the project does not have.
+type StatusError struct {
+	Code int
+	// Message is the API's {"error": ...}; empty when the answer was not hero-api's
+	// own JSON, which is how a server that lacks a route answers.
+	Message string
+}
+
+func (e *StatusError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return fmt.Sprintf("server returned HTTP %d", e.Code)
 }
 
 func (c *Client) doOpen(ctx context.Context, method, path string, body any, out any) error {

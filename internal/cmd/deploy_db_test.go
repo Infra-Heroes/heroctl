@@ -46,10 +46,14 @@ func newPlatform(t *testing.T, p *platform) *httptest.Server {
 			_ = json.NewDecoder(r.Body).Decode(&b)
 			p.deployments = append(p.deployments, b)
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]any{"app_name": b["app_name"], "hostname": "x.example"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "dep-" + b["app_name"].(string), "app_name": b["app_name"], "hostname": "x.example"})
 		default:
 			if strings.HasSuffix(r.URL.Path, "/status") {
 				_ = json.NewEncoder(w).Encode(map[string]any{"nomad_status": "running", "healthy": true})
+				return
+			}
+			if strings.Contains(r.URL.Path, "/deployment-status/") {
+				_ = json.NewEncoder(w).Encode(map[string]any{"readiness": "ready", "ready": true, "terminal": true})
 				return
 			}
 			http.NotFound(w, r)

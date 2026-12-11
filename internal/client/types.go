@@ -37,6 +37,10 @@ type Deployment struct {
 	// deployment that predates stored references comes back with "***" for every
 	// value, which is a mask and not something to write back.
 	Env map[string]string `json:"env,omitempty"`
+	// HealthPath and HealthCheckType are the configured health check. get
+	// returns them; the list does not.
+	HealthPath      string `json:"health_path,omitempty"`
+	HealthCheckType string `json:"health_check_type,omitempty"`
 }
 
 // DeploymentCreated is the response from POST /api/v1/projects/{id}/deployments.
@@ -116,6 +120,32 @@ func (s DeploymentStatus) RolloutOutcome(id string) string {
 		return "ready"
 	}
 	return ""
+}
+
+// DeploymentReadiness is the response from
+// GET /api/v1/projects/{id}/deployment-status/{deploymentID}.
+type DeploymentReadiness struct {
+	DeploymentID string `json:"deployment_id"`
+	AppName      string `json:"app_name"`
+	// Status is the deployment's recorded status, as `deployments get` has always shown it.
+	Status string `json:"status"`
+	// Readiness is starting, ready, unhealthy, failed, superseded, stopped,
+	// staged or discarded. A value this client does not know is read through
+	// Terminal.
+	Readiness string `json:"readiness"`
+	Ready     bool   `json:"ready"`
+	// Terminal: waiting longer cannot change the answer. False only while
+	// starting or unhealthy.
+	Terminal bool `json:"terminal"`
+	// VM is running, starting, stopped, exited or none.
+	VM     string `json:"vm"`
+	Reason string `json:"reason"`
+	// Check is the configured health check ("GET /healthz"). Failure is its latest
+	// failure when the platform knows it; empty means unknown, not "none".
+	Check        string `json:"check"`
+	Failure      string `json:"failure"`
+	SupersededBy string `json:"superseded_by"`
+	Healthy      bool   `json:"healthy"`
 }
 
 // Secret represents a secret key (value is never returned by the API).

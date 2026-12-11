@@ -130,6 +130,39 @@ func TestErrors_TheServersMessageSurvives(t *testing.T) {
 	}
 }
 
+// A wait must tell "this deployment is not in the project" (the API's own JSON
+// error) from "this server has no such route" (a 404 without one), and the text of
+// every error stays what it always was.
+func TestErrors_CarryTheStatusCode(t *testing.T) {
+	ctx := context.Background()
+	c, _ := serve(t, 404, `{"error":"deployment not found in this project"}`)
+	_, err := c.GetDeploymentReadiness(ctx, "p1", "d1")
+	var se *StatusError
+	if !errors.As(err, &se) || se.Code != 404 || se.Message != "deployment not found in this project" || err.Error() != se.Message {
+		t.Fatalf("err = %#v", err)
+	}
+	c, _ = serve(t, 404, `404 page not found`)
+	_, err = c.GetDeploymentReadiness(ctx, "p1", "d1")
+	if !errors.As(err, &se) || se.Code != 404 || se.Message != "" || err.Error() != "server returned HTTP 404" {
+		t.Fatalf("err = %#v", err)
+	}
+}
+
+func TestGetDeploymentReadiness_AsksForTheIDInTheProject(t *testing.T) {
+	c, got := serve(t, 200, `{"deployment_id":"d1","readiness":"unhealthy","ready":false,"terminal":false,"vm":"running",`+
+		`"check":"GET /healthz","failure":"GET /healthz returned 404","reason":"r","superseded_by":"d2","healthy":false}`)
+	r, err := c.GetDeploymentReadiness(context.Background(), "p1", "d1/../x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 || (*got)[0].method != "GET" || (*got)[0].path != "/api/v1/projects/p1/deployment-status/d1%2F..%2Fx" || (*got)[0].body != "" {
+		t.Errorf("request = %+v", *got)
+	}
+	if r.Readiness != "unhealthy" || r.VM != "running" || r.Failure != "GET /healthz returned 404" || r.Check != "GET /healthz" || r.SupersededBy != "d2" || r.Ready || r.Terminal {
+		t.Errorf("response = %+v", r)
+	}
+}
+
 func TestErrors_UnverifiedDomainsComeBackWithTheirRecords(t *testing.T) {
 	c, _ := serve(t, 422, `{"error":"domains not verified","domain_verification":[{"domain":"a.example","record_name":"_hero-challenge.a.example","record_value":"hero-verification=x"}]}`)
 	_, err := c.CreateDeployment(context.Background(), "p1", CreateDeploymentRequest{AppName: "web"})

@@ -15,7 +15,7 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 		Short: "Manage deployments",
 	}
 
-	cmd.AddCommand(deploymentsListCmd(deps), deploymentsGetCmd(deps), deploymentsStopCmd(deps), deploymentsDeleteCmd(deps), deploymentsStartCmd(deps), deploymentsRestartCmd(deps), deploymentsUpdateCmd(deps), consoleAccessCmd(deps), deploymentsScheduleCmd(deps), deploymentsRevisionsCmd(deps), deploymentsRollbackCmd(deps),
+	cmd.AddCommand(deploymentsListCmd(deps), deploymentsGetCmd(deps), deploymentsWaitCmd(deps), deploymentsStopCmd(deps), deploymentsDeleteCmd(deps), deploymentsStartCmd(deps), deploymentsRestartCmd(deps), deploymentsUpdateCmd(deps), consoleAccessCmd(deps), deploymentsScheduleCmd(deps), deploymentsRevisionsCmd(deps), deploymentsRollbackCmd(deps),
 		deploymentsMetricsCmd(deps), deploymentsEventsCmd(deps), deploymentsAlertsCmd(deps), deploymentsEnvCmd(deps),
 		deploymentsStagedCmd(deps),
 		deploymentsDecideCmd(deps, "promote", "Make the staged version production; the old one stops", "%s: the staged version is now production."),
@@ -84,7 +84,9 @@ func deploymentsGetCmd(deps *Deps) *cobra.Command {
 				scope = "public"
 			}
 			fmt.Printf("App:       %s\n", d.AppName)
+			fmt.Printf("ID:        %s\n", d.ID)
 			fmt.Printf("Status:    %s\n", d.Status)
+			printReadiness(cmd.OutOrStdout(), readinessOf(cmd.Context(), deps, project.ID, getProject, d))
 			fmt.Printf("Replicas:  %d (min: %d, max: %d)\n", d.Replicas, d.MinReplicas, d.MaxReplicas)
 			fmt.Printf("Scope:     %s\n", scope)
 			fmt.Printf("Hostname:  %s\n", d.Hostname)

@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"net/http"
+	"net/url"
 )
 
 // ListProjects returns all projects for the authenticated org.
@@ -53,6 +54,22 @@ func (c *Client) GetDeploymentStatus(ctx context.Context, projectID, appName str
 	var out DeploymentStatus
 	if err := c.do(ctx, http.MethodGet,
 		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/status",
+		nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetDeploymentReadiness returns whether one deployment, named by its ID, can
+// serve traffic. Unlike GetDeploymentStatus it never answers for a different
+// deployment of the same app, and it only reads.
+//
+// An ID that is not in the project is a *StatusError with code 404 and a message;
+// a server that has no such route answers 404 without one.
+func (c *Client) GetDeploymentReadiness(ctx context.Context, projectID, deploymentID string) (*DeploymentReadiness, error) {
+	var out DeploymentReadiness
+	if err := c.do(ctx, http.MethodGet,
+		"/api/v1/projects/"+projectID+"/deployment-status/"+url.PathEscape(deploymentID),
 		nil, &out); err != nil {
 		return nil, err
 	}
