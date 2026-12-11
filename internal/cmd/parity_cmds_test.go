@@ -179,9 +179,9 @@ func TestDeployWithImageBuildsNothing(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&b)
 			gotImage, _ = b["image"].(string)
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]any{"app_name": "web", "image": gotImage, "hostname": "web.example"})
-		case "GET /api/v1/projects/proj-1/deployments/web/status":
-			_ = json.NewEncoder(w).Encode(map[string]any{"nomad_status": "running", "healthy": true})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "dep-1", "app_name": "web", "image": gotImage, "hostname": "web.example"})
+		case "GET /api/v1/projects/proj-1/deployment-status/dep-1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"deployment_id": "dep-1", "app_name": "web", "readiness": "ready", "ready": true, "terminal": true})
 		default:
 			http.NotFound(w, r)
 		}

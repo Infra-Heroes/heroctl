@@ -59,13 +59,9 @@ func detectContainerEngine() (string, error) {
 	return "", fmt.Errorf("neither docker nor podman found in PATH")
 }
 
-const deployTimeout = 5 * time.Minute
-
-// deployPollInterval is how often a deploy asks whether the VM is healthy yet.
-const deployPollInterval = time.Second
-
 func deployCmd(deps *Deps) *cobra.Command {
 	var projectName, imageRef, preview, ttl string
+	var timeout time.Duration
 	var stage bool
 	var yes bool
 
@@ -84,16 +80,26 @@ hero registry. hero.toml still decides the size, port, environment and volumes.
 
   heroctl deploy --project p --image docker.io/library/nginx:1.31
 
+After the submission deploy prints the deployment's ID and waits until that
+deployment is ready: its health check passes and it receives traffic (a worker:
+it has started). It exits 0 then, and non-zero when the deployment fails, is
+replaced by a newer deploy, or --timeout (default 5m) runs out. Ctrl-C or the
+timeout ends the wait only; the deployment carries on, and the wait can be taken
+up again, without deploying anything, with:
+
+  heroctl deployments wait <deployment-id> --project p
+
 With --preview the app is deployed under another name, <app>-<name>, next to the
 real one: for the duration of a pull request. See "heroctl preview --help".
 
   heroctl deploy --project p --preview pr-12`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDeploy(cmd, deps, deployOptions{projectName, imageRef, preview, ttl, stage, yes})
+			return runDeploy(cmd, deps, deployOptions{projectName, imageRef, preview, ttl, stage, yes, timeout})
 		},
 	}
 
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name to deploy to (required)")
+	cmd.Flags().DurationVar(&timeout, "timeout", defaultWaitTimeout, "How long to wait for the deployment to become ready, e.g. 10m; the deployment continues on the platform after that (resume with: heroctl deployments wait)")
 	cmd.Flags().BoolVar(&stage, "stage", false, "Start the new version beside production on <app>--next.<domain>; production changes only on 'heroctl deployments promote'")
 	cmd.Flags().StringVar(&ttl, "ttl", "", "With --preview: stop the preview after this long, e.g. 72h or 7d (it keeps its data until deleted)")
 	cmd.Flags().StringVar(&preview, "preview", "", "Deploy as a preview named <app>-<name> (for example pr-12): no custom domains or volumes, own databases, scale to zero")

@@ -92,6 +92,24 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
    `heroctl logs`, `deployments rollback` and the other commands take `--token` as well.
    Keys in `hero.toml` that heroctl does not know (for example `port` under `[app]` instead of `[deploy]`) are reported as warnings.
 
+   **What `deploy` waits for.** Right after the submission `deploy` prints the deployment ID, then waits for *that* deployment (never merely "the app") and prints a line whenever its readiness changes:
+
+   ```
+   Deployment "web" submitted (deployment ID: 0196c3e2-7b1f-7d3a-9c1e-2f4a5b6c7d8e). Waiting for the VM to start and the app to become healthy.
+   [0s] starting: waiting for the VM to be placed and started
+   [3s] unhealthy: GET /healthz returned 404
+   [9s] ready: the health check passes and it receives traffic
+   URL: https://web.heroapp.run
+   ```
+
+   *Ready* means the new version passes its health check and receives traffic. A worker is ready once it has started; a private app once it is healthy inside the project; a scale-to-zero app that went idle counts as ready too (it starts on the next request). A failing check while the app is still starting is not the end: `deploy` keeps waiting until the deployment is over or the time is up. Exit status 0 means ready; non-zero means the deployment failed (the rollout was rolled back, the app crashed, the submission was refused), a newer deploy replaced it (the message names the newer ID), or the wait timed out. `--timeout` (default `5m`) bounds the wait, `--stage` returns right after the submission as before.
+
+   Ctrl-C or the timeout ends only the wait; the deployment carries on. Pick it up again, from any shell, with the ID, without submitting anything (it only reads):
+   ```bash
+   heroctl deployments wait 0196c3e2-7b1f-7d3a-9c1e-2f4a5b6c7d8e --project my-project --timeout 10m
+   ```
+   An ID is looked up in the given project only; one from another project, or a mistyped one, is reported as not found. `heroctl deployments get my-app --project my-project` shows the machine and the app separately (`VM: running`, `Readiness: unhealthy (GET /healthz returned 404)`) with the configured check; where the platform cannot say what failed it says so and names the `heroctl logs` command to run.
+
 ---
 
 ## 📖 Platform Features

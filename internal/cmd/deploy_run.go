@@ -3,12 +3,15 @@ package cmd
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Infra-Heroes/heroctl/internal/build"
@@ -22,6 +25,8 @@ import (
 type deployOptions struct {
 	projectName, imageRef, preview, ttl string
 	stage, yes                          bool
+	// timeout is how long to wait for the deployment to become ready.
+	timeout time.Duration
 }
 
 // runDeploy reads hero.toml, builds and pushes the image (unless --image
@@ -29,6 +34,11 @@ type deployOptions struct {
 // healthy.
 func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	ctx := cmd.Context()
+	// Before anything is built or submitted: a wait that cannot be met is not
+	// worth a deployment.
+	if err := parseWaitTimeout(o.timeout); err != nil {
+		return err
+	}
 	heroCfg, netRules, err := loadDeployConfig(cmd.ErrOrStderr(), o)
 	if err != nil {
 		return err
@@ -103,13 +113,7 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 		return nil
 	}
 
-	if heroCfg.Deploy.Worker {
-		fmt.Printf("Worker %q submitted. Waiting for it to start", heroCfg.App.Name)
-	} else {
-		fmt.Printf("Deployment %q submitted. Waiting for VM to start and become healthy", heroCfg.App.Name)
-	}
-
-	return waitHealthy(ctx, deps, project, heroCfg, deployment, image, o.projectName)
+	return waitHealthy(ctx, cmd.OutOrStdout(), deps, project, heroCfg, deployment, image, o)
 }
 
 // loadDeployConfig parses and checks hero.toml and applies --preview and
@@ -330,49 +334,86 @@ func confirmVolumes(volumeAttachments []client.VolumeAttachment, yes bool) bool 
 	return true
 }
 
-// waitHealthy waits until the new version serves, the platform reverted it,
-// or the time is up.
-func waitHealthy(ctx context.Context, deps *Deps, project *client.Project, heroCfg *toml.HeroConfig, deployment *client.DeploymentCreated, image, projectName string) error {
-	deadline := time.Now().Add(deployTimeout)
-	for polls := 0; time.Now().Before(deadline); polls++ {
-		// A microVM is usually healthy within a few seconds. Asking only every
-		// five, and not before the first five have passed, added up to five
-		// seconds to every deploy for nothing; the status call is cheap.
-		time.Sleep(deployPollInterval)
-		status, err := deps.Client.GetDeploymentStatus(ctx, project.ID, heroCfg.App.Name)
-		if err != nil {
-			// Transient error, keep trying.
-			fmt.Print(".")
-			continue
-		}
-		if status.NomadStatus == "dead" {
-			fmt.Println()
-			return fmt.Errorf("deployment failed: app crashed on startup; check logs with: heroctl logs %s --project %s", heroCfg.App.Name, projectName)
-		}
-		switch status.RolloutOutcome(deployment.ID) {
-		case "ready":
-			fmt.Println(" ready!")
-			if deployment.Hostname != "" {
-				fmt.Printf("URL: https://%s\n", deployment.Hostname)
-			}
-			return deployJobs(ctx, deps, project, heroCfg, image)
-		case "reverted":
-			fmt.Println()
-			return fmt.Errorf("deployment failed: the new version never became healthy, so the platform went back to the previous one, which still serves. "+
-				"Look at the new version's output with: heroctl logs %s --project %s, and its history with: heroctl deployments events %s --project %s",
-				heroCfg.App.Name, projectName, heroCfg.App.Name, projectName)
-		}
-		if polls%5 == 4 {
-			fmt.Print(".")
-		}
+// waitHealthy prints the deployment's ID and waits until that deployment is
+// ready, then goes on with the app's jobs.
+//
+// The ID is the handle on this deployment: with it the wait can be taken up again
+// from another shell (heroctl deployments wait) without submitting anything, and
+// it names this attempt even if the app is deployed again in the meantime.
+func waitHealthy(ctx context.Context, out io.Writer, deps *Deps, project *client.Project, heroCfg *toml.HeroConfig, deployment *client.DeploymentCreated, image string, o deployOptions) error {
+	if deployment.ID == "" {
+		return fmt.Errorf("deployment %q was submitted, but the API returned no deployment ID to wait for; look at it with: heroctl deployments get %s --project %s",
+			heroCfg.App.Name, heroCfg.App.Name, o.projectName)
 	}
-	fmt.Println()
 	if heroCfg.Deploy.Worker {
-		return fmt.Errorf("timed out after %s waiting for the worker to start. Look at its output with: heroctl logs %s --project %s",
-			deployTimeout, heroCfg.App.Name, projectName)
+		_, _ = fmt.Fprintf(out, "Worker %q submitted (deployment ID: %s). Waiting for it to start.\n", heroCfg.App.Name, deployment.ID)
+	} else {
+		_, _ = fmt.Fprintf(out, "Deployment %q submitted (deployment ID: %s). Waiting for the VM to start and the app to become healthy.\n", heroCfg.App.Name, deployment.ID)
 	}
-	return fmt.Errorf("timed out after %s waiting for deployment to become healthy. "+
-		"Usually the app listens on another port than %d ([deploy] port) or does not answer %s with a 2xx ([deploy] health_path). "+
-		"Look at the app's output with: heroctl logs %s --project %s",
-		deployTimeout, heroCfg.Deploy.Port, heroCfg.Deploy.HealthPath, heroCfg.App.Name, projectName)
+
+	// Ctrl-C ends the wait, not the deployment: it is on the platform now.
+	// Only from here on, so the build and the push stop the way they always did.
+	waitCtx, stopWaiting := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stopWaiting()
+	target := waitTarget{
+		ID: deployment.ID, ProjectID: project.ID, Project: o.projectName,
+		App: heroCfg.App.Name, Worker: heroCfg.Deploy.Worker,
+	}
+	if !heroCfg.Deploy.Worker && heroCfg.Deploy.HealthCheckType != "tcp" && heroCfg.Deploy.HealthCheckType != "none" {
+		target.Hint = fmt.Sprintf("Usually the app listens on another port than %d ([deploy] port) or does not answer %s with a 2xx ([deploy] health_path)",
+			heroCfg.Deploy.Port, heroCfg.Deploy.HealthPath)
+	}
+
+	err := waitForReady(waitCtx, deps, out, target, o.timeout)
+	if errors.Is(err, errNoStatusRoute) {
+		// A hero-api from before the status by ID. Here the app name is known and
+		// the deployment was just submitted, so the app-name status can stand in.
+		_, _ = fmt.Fprintln(out, "This hero-api cannot report a deployment by ID yet; waiting on the app's status instead.")
+		err = waitByAppName(waitCtx, out, deps, target, deployment.ID, o.timeout)
+	}
+	if err != nil {
+		return err
+	}
+	if deployment.Hostname != "" {
+		_, _ = fmt.Fprintf(out, "URL: https://%s\n", deployment.Hostname)
+	}
+	return deployJobs(ctx, deps, project, heroCfg, image)
+}
+
+// waitByAppName is the wait for a hero-api that cannot answer by deployment ID: it
+// polls the status of the app and reads it with RolloutOutcome, which tells the
+// new version from the previous one the platform may have gone back to.
+func waitByAppName(ctx context.Context, out io.Writer, deps *Deps, t waitTarget, deploymentID string, timeout time.Duration) error {
+	// The resume command needs the route this server lacks, so say so next to it.
+	noResume := func(err error) error {
+		return fmt.Errorf("%w. (Resuming with heroctl deployments wait needs a hero-api that reports a deployment by ID.)", err)
+	}
+	wctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var lastErr error
+	for {
+		status, err := deps.Client.GetDeploymentStatus(wctx, t.ProjectID, t.App)
+		switch {
+		case err != nil:
+			// Transient error, keep trying.
+			lastErr = err
+		case status.NomadStatus == "dead":
+			return fmt.Errorf("deployment failed: app crashed on startup; check logs with: %s", t.logsCommand())
+		default:
+			switch status.RolloutOutcome(deploymentID) {
+			case "ready":
+				_, _ = fmt.Fprintln(out, "ready")
+				return nil
+			case "reverted":
+				return fmt.Errorf("deployment %s failed: the new version never became healthy, so the platform went back to the previous one, which still serves. "+
+					"Look at the new version's output with: %s, and its history with: heroctl deployments events %s --project %s",
+					deploymentID, t.logsCommand(), t.App, t.Project)
+			}
+		}
+		select {
+		case <-wctx.Done():
+			return noResume(t.stopped(ctx, timeout, nil, lastErr))
+		case <-time.After(waitPollInterval):
+		}
+	}
 }
