@@ -108,7 +108,7 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
    ```bash
    heroctl deployments wait 0196c3e2-7b1f-7d3a-9c1e-2f4a5b6c7d8e --project my-project --timeout 10m
    ```
-   An ID is looked up in the given project only; one from another project, or a mistyped one, is reported as not found. `heroctl deployments get my-app --project my-project` shows the machine and the app separately (`VM: running`, `Readiness: unhealthy (GET /healthz returned 404)`) with the configured check; where the platform cannot say what failed it says so and names the `heroctl logs` command to run.
+   An ID is looked up in the given project only; one from another project, or a mistyped one, is reported as not found. `heroctl deployments get my-app --project my-project` shows what serves (deployment ID and live revision), the machine and the app separately (`VM: running`, `Readiness: unhealthy (GET /healthz returned 404)`) with the configured check, and labels a newer failed attempt and a staged version separately; where the platform cannot say what failed it says so and names the `heroctl logs` command to run.
 
 ---
 
@@ -186,12 +186,16 @@ Times are cron expressions (minute hour day-of-month month day-of-week). Changin
 Every deploy, resize, environment change and rollback leaves a revision behind. List them and put one back:
 
 ```bash
-heroctl deployments revisions my-app --project my-project            # newest first, * = the image running now
-heroctl deployments rollback my-app --project my-project             # undo the last change (asks first)
+heroctl deployments revisions my-app --project my-project            # newest first, * = the revision that is live
+heroctl deployments rollback my-app --project my-project             # back to the revision that served before (asks first)
 heroctl deployments rollback my-app 8f3c1a2b --project my-project    # go back to a given revision
 ```
 
-A revision is named by the last characters of its id, as the list shows them (at least four, as long as they are unique). The rollback redeploys the earlier image with the CPU, memory, environment and replica count it had, and is a revision of its own, so it can be undone the same way. A deployment with a volume is stopped and started again, which takes it offline for a short while. `--force` skips the question.
+A revision is named by the last characters of its id, as the list shows them (at least four, as long as they are unique). The live revision is the newest one of the deployment that serves production, not "the one with the same image"; when the platform cannot tell (nothing serves, or no revision was recorded), nothing is marked and the output says so. A rollback without a revision goes to the newest revision before the live one that previously served production; a deploy that failed and was rolled back, or a staged version, is skipped, and when that cannot be told reliably the command asks for a revision.
+
+The rollback redeploys the earlier image with the CPU, memory, environment, replica count, **listen port and health check** (type, path, port override) it had, and is a revision of its own, so it can be undone the same way. Revisions from before the port and health check were captured say `not captured`; rolling back to one keeps the deployment's current port and check and prints a warning. The target is shown before the question; afterwards the output names the requested revision and the new revision the rollback created (only the new one is live) and says the rollback was *submitted*, with the `heroctl deployments wait` command to follow it. A deployment with a volume is stopped and started again, which takes it offline for a short while. `--force` skips the question.
+
+`heroctl deployments list --project my-project` shows one row per app (the serving deployment, else the latest attempt; a newer failed attempt and a waiting staged version are noted on the row). `--history` lists every deployment attempt.
 
 ### 1d. Watching a deployment: metrics, events, alerts, audit
 
