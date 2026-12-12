@@ -432,3 +432,42 @@ func TestInitAgentStarters(t *testing.T) {
 		})
 	}
 }
+
+// runtimeImage is the image of a Dockerfile's last stage, the one the app runs in.
+func runtimeImage(dockerfile string) string {
+	image := ""
+	for _, line := range strings.Split(dockerfile, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && strings.EqualFold(fields[0], "FROM") {
+			image = fields[1]
+		}
+	}
+	return image
+}
+
+// The platform starts every MicroVM with a /bin/sh init script that also needs
+// mount, sleep and poweroff. A runtime image without a shell (distroless,
+// scratch) never starts: the VM ends after a few seconds with exit code 0.
+func TestInitRuntimeImagesHaveAShell(t *testing.T) {
+	dockerfiles := map[string]string{"agent": agentDockerfile}
+	for lang, tpl := range initTemplates {
+		dockerfiles[lang] = tpl.dockerfile
+	}
+	for name, df := range dockerfiles {
+		image := runtimeImage(df)
+		if image == "" {
+			t.Errorf("%s: no FROM line", name)
+			continue
+		}
+		if image == "scratch" || strings.Contains(image, "distroless") {
+			t.Errorf("%s: runtime image %q has no /bin/sh, the MicroVM init cannot run", name, image)
+		}
+	}
+}
+
+func TestRuntimeImageTakesTheLastStage(t *testing.T) {
+	df := "FROM golang:1.26-alpine AS build\nRUN x\n\nfrom alpine:3.22\n"
+	if got := runtimeImage(df); got != "alpine:3.22" {
+		t.Fatalf("runtimeImage = %q, want alpine:3.22", got)
+	}
+}

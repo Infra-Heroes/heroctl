@@ -63,8 +63,10 @@ COPY go.mod ./
 COPY *.go ./
 RUN CGO_ENABLED=0 go build -o /app .
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM alpine:3.22
+RUN adduser -D -u 10001 app
 COPY --from=build /app /app
+USER app
 EXPOSE 8080
 ENTRYPOINT ["/app"]
 `,
