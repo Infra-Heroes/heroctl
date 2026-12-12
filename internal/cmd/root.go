@@ -73,6 +73,10 @@ func newRootCmd() *cobra.Command {
 			if !needsAuth(cmd) {
 				return nil
 			}
+			// The MCP server speaks JSON-RPC on stdio; it has get_* tools for this.
+			if cmd.Name() != "mcp" {
+				warnMaintenance(cmd.Context(), cmd.ErrOrStderr(), deps.ServerURL)
+			}
 
 			var tok *auth.Token
 			// HERO_TOKEN lets an MCP client or CI hand over a token without
