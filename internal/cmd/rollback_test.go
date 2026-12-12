@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -84,6 +85,10 @@ type revisionServer struct {
 	extra map[string]any
 	// result is merged into the rollback answer; nil is the old four fields.
 	result map[string]any
+	// readiness is what the status by deployment ID answers, one entry per
+	// request, the last one from then on. Nil is an API without that route.
+	readiness []map[string]any
+	reads     int
 }
 
 func newRevisionServer(t *testing.T, s *revisionServer) *httptest.Server {
@@ -103,6 +108,17 @@ func newRevisionServer(t *testing.T, s *revisionServer) *httptest.Server {
 				body[k] = v
 			}
 			_ = json.NewEncoder(w).Encode(body)
+		case strings.HasPrefix(r.URL.Path, "/api/v1/projects/proj-1/deployment-status/"):
+			if len(s.readiness) == 0 {
+				http.Error(w, "404 page not found", http.StatusNotFound)
+				return
+			}
+			i := s.reads
+			if i >= len(s.readiness) {
+				i = len(s.readiness) - 1
+			}
+			s.reads++
+			_ = json.NewEncoder(w).Encode(s.readiness[i])
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/rollback"):
 			if s.rollback != 0 {
 				w.WriteHeader(s.rollback)
@@ -237,7 +253,12 @@ func TestRollback_ShowsTheTargetBeforeAskingAndWhatWasSubmittedAfter(t *testing.
 	s := &revisionServer{revs: rs, extra: liveInfo("01a1d9e6-cccc-7000-8000-00000000e5d4", ""), result: map[string]any{
 		"id": "dep-1", "requested_revision_id": "01a1d9e6-cccc-7000-8000-00000000e5d4", "revision_id": newID,
 		"applied": map[string]any{"port": 80, "health_path": "/index.html", "health_check_type": "http", "health_check_port": nil},
+	}, readiness: []map[string]any{
+		{"readiness": "starting", "vm": "starting", "reason": "waiting for the VM to be placed and started"},
+		{"readiness": "ready", "vm": "running", "ready": true, "check": "GET /index.html"},
 	}}
+	waitPollInterval = time.Millisecond
+	t.Cleanup(func() { waitPollInterval = time.Second })
 	srv := newRevisionServer(t, s)
 	defer srv.Close()
 
@@ -262,7 +283,8 @@ func TestRollback_ShowsTheTargetBeforeAskingAndWhatWasSubmittedAfter(t *testing.
 	}
 	for _, want := range []string{"submitted", "not ready yet",
 		"Requested revision: 01a1d9e6-cccc-7000-8000-00000000e5d4", "New revision:       " + newID,
-		"Port/check:         80, http /index.html", "heroctl deployments wait dep-1 --project app"} {
+		"Port/check:         80, http /index.html",
+		"Waiting for deployment dep-1 to become ready (up to 5m0s).", "] starting: ", "] ready", "Rollback complete: deployment dep-1 is ready and serves revision " + newID} {
 		if !strings.Contains(out, want) {
 			t.Errorf("after submission the output lacks %q:\n%s", want, out)
 		}
@@ -270,8 +292,9 @@ func TestRollback_ShowsTheTargetBeforeAskingAndWhatWasSubmittedAfter(t *testing.
 	if strings.Contains(out, "Warning:") {
 		t.Errorf("nothing was left out, yet there is a warning:\n%s", out)
 	}
-	if strings.Contains(strings.ToLower(out), "is ready") || strings.Contains(out, "now live") {
-		t.Errorf("submission is not readiness, but the output claims it:\n%s", out)
+	// The submission lines come before the wait, and readiness is claimed only after it.
+	if sub, done := strings.Index(out, "submitted"), strings.Index(out, "Rollback complete"); sub < 0 || done < sub || strings.Index(out, "Waiting for deployment") < sub {
+		t.Errorf("submission, wait and result are out of order:\n%s", out)
 	}
 }
 
@@ -379,5 +402,80 @@ func TestRollback_ServerRefusalIsShown(t *testing.T) {
 	err := runRevisions(t, srv, "", "web", "--project", "app", "--force")
 	if err == nil || !strings.Contains(err.Error(), "insufficient balance") {
 		t.Fatalf("err = %v, want the server's reason", err)
+	}
+}
+
+func rollbackWithReadiness(t *testing.T, readiness []map[string]any, args ...string) (string, *revisionServer, error) {
+	t.Helper()
+	s := &revisionServer{extra: liveInfo("01a1d9e6-cccc-7000-8000-00000000e5d4", ""), result: map[string]any{
+		"id": "dep-1", "requested_revision_id": "01a1d9e6-cccc-7000-8000-00000000e5d4", "revision_id": "01a1d9e6-dddd-7000-8000-00000000d1d1",
+	}, readiness: readiness}
+	waitPollInterval = time.Millisecond
+	t.Cleanup(func() { waitPollInterval = time.Second })
+	srv := newRevisionServer(t, s)
+	defer srv.Close()
+	out, err := captureStdout(t, func() error {
+		return runRevisions(t, srv, "", append([]string{"web", "--project", "app", "--force"}, args...)...)
+	})
+	return out, s, err
+}
+
+func TestRollback_TimeoutNamesTheResumeCommandAndFails(t *testing.T) {
+	out, _, err := rollbackWithReadiness(t, []map[string]any{{"readiness": "starting", "vm": "starting"}}, "--timeout", "30ms")
+	if err == nil {
+		t.Fatalf("a rollback that never became ready must fail:\n%s", out)
+	}
+	for _, want := range []string{"timed out", "dep-1", "heroctl deployments wait dep-1 --project app"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+	if !strings.Contains(out, "New revision:") || strings.Contains(out, "Rollback complete") {
+		t.Errorf("the submission is reported, the success is not:\n%s", out)
+	}
+}
+
+func TestRollback_TerminalFailureFails(t *testing.T) {
+	out, _, err := rollbackWithReadiness(t, []map[string]any{
+		{"readiness": "starting", "vm": "starting"},
+		{"readiness": "failed", "vm": "none", "terminal": true, "reason": "the rollout failed: progress deadline"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "did not become ready") || !strings.Contains(err.Error(), "progress deadline") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+}
+
+func TestRollback_AgainstAnAPIWithoutStatusByIDDoesNotClaimReadiness(t *testing.T) {
+	out, s, err := rollbackWithReadiness(t, nil)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if s.reads != 0 && strings.Contains(out, "Rollback complete") {
+		t.Errorf("readiness claimed without a status route:\n%s", out)
+	}
+	if !strings.Contains(out, "cannot report a deployment by ID") || strings.Contains(out, "Rollback complete") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestRollback_AnAnswerWithoutADeploymentIDDoesNotWait(t *testing.T) {
+	s := &revisionServer{extra: liveInfo("01a1d9e6-cccc-7000-8000-00000000e5d4", "")}
+	srv := newRevisionServer(t, s)
+	defer srv.Close()
+	out, err := captureStdout(t, func() error { return runRevisions(t, srv, "", "web", "--project", "app", "--force") })
+	if err != nil || !strings.Contains(out, "nothing to wait for by ID") || !strings.Contains(out, "heroctl deployments get web --project app") {
+		t.Errorf("err = %v\n%s", err, out)
+	}
+}
+
+func TestRollback_RefusesATimeoutThatCouldNeverBeMet(t *testing.T) {
+	s := &revisionServer{extra: liveInfo("01a1d9e6-cccc-7000-8000-00000000e5d4", "")}
+	srv := newRevisionServer(t, s)
+	defer srv.Close()
+	if err := runRevisions(t, srv, "", "web", "--project", "app", "--force", "--timeout", "0s"); err == nil || !strings.Contains(err.Error(), "--timeout") {
+		t.Errorf("err = %v", err)
+	}
+	if len(rolledBack(s.calls)) != 0 {
+		t.Error("an invalid timeout must be refused before anything is sent")
 	}
 }

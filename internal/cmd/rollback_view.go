@@ -1,8 +1,14 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
@@ -34,8 +40,7 @@ func printRollbackTarget(w io.Writer, app string, rev *client.DeploymentRevision
 
 // printRollbackSubmitted reports what the platform accepted. It says "submitted"
 // and nothing stronger: the new version has to start and pass its health check
-// before it serves, and this command does not know that. The wait command is the
-// way to find out, and is given exactly.
+// before it serves, and this is printed before the wait that finds that out.
 func printRollbackSubmitted(w io.Writer, res *client.RollbackResult, rev *client.DeploymentRevision, app, project string) {
 	requested := res.RequestedRevisionID
 	if requested == "" {
@@ -62,8 +67,43 @@ func printRollbackSubmitted(w io.Writer, res *client.RollbackResult, rev *client
 	} else if len(res.NotRestored) > 0 {
 		_, _ = fmt.Fprintf(w, "Warning: the revision did not capture %v; the deployment keeps its current values for them.\n", res.NotRestored)
 	}
-	if res.ID != "" {
-		_, _ = fmt.Fprintf(w, "Wait until it serves: heroctl deployments wait %s --project %s\n", res.ID, project)
+	if res.ID == "" {
+		_, _ = fmt.Fprintf(w, "Check it:             heroctl deployments get %s --project %s\n", app, project)
 	}
-	_, _ = fmt.Fprintf(w, "Check it:             heroctl deployments get %s --project %s\n", app, project)
+}
+
+// waitForRollback is the wait of `heroctl deploy`, for the deployment the
+// rollback went into: by its ID, with the same output, timeout and errors, so a
+// timeout or Ctrl-C names the command that resumes it. The deployment ID is the
+// serving deployment's, which a rollback keeps, so a readiness that is read
+// before the rollout of the rolled-back version exists is the platform's job to
+// get right (it reports "starting" until then).
+func waitForRollback(ctx context.Context, deps *Deps, out io.Writer, res *client.RollbackResult, rev *client.DeploymentRevision,
+	projectID, app, project string, timeout time.Duration) error {
+	if res.ID == "" {
+		// An API from before the rollback answered with the deployment: there is
+		// nothing to wait on by ID, and the app-name status would answer for
+		// whatever the app runs.
+		_, _ = fmt.Fprintln(out, "This platform version did not name the deployment, so there is nothing to wait for by ID.")
+		return nil
+	}
+	// Ctrl-C ends the wait, not the rollback: it is on the platform now.
+	waitCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	_, _ = fmt.Fprintf(out, "Waiting for deployment %s to become ready (up to %s).\n", res.ID, timeout)
+	target := waitTarget{ID: res.ID, ProjectID: projectID, Project: project, App: app}
+	err := waitForReady(waitCtx, deps, out, target, timeout)
+	if errors.Is(err, errNoStatusRoute) {
+		_, _ = fmt.Fprintf(out, "This hero-api cannot report a deployment by ID, so readiness is not checked. Look at it with: heroctl deployments get %s --project %s\n", app, project)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	live := "the new revision"
+	if res.RevisionID != nil {
+		live = "revision " + *res.RevisionID
+	}
+	_, _ = fmt.Fprintf(out, "Rollback complete: deployment %s is ready and serves %s (%s).\n", res.ID, live, shortImage(orDefault(res.Image, rev.Image)))
+	return nil
 }

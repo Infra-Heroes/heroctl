@@ -72,6 +72,7 @@ cannot be told reliably, none is named and a revision has to be given.
 func deploymentsRollbackCmd(deps *Deps) *cobra.Command {
 	var projectName string
 	var force bool
+	timeout := defaultWaitTimeout
 	cmd := &cobra.Command{
 		Use:   "rollback <app> [revision]",
 		Short: "Put an earlier revision of a deployment back into service",
@@ -89,8 +90,13 @@ not say), rollback stops and asks for a revision.
 The target is shown before anything is sent. After it is submitted, the output names
 the revision you asked for and the new revision the rollback created (a rollback is
 a deploy of its own and appears in the history, so it can be undone the same way).
-Only the new revision is marked live. "Submitted" is all this command knows: wait
-for the new version with the "heroctl deployments wait" command it prints.
+Only the new revision is marked live. "Submitted" is not "ready": the command then
+waits, as "heroctl deploy" does, until the rolled-back deployment is ready (the new
+version passes its health check and receives traffic), over, or --timeout (default
+5m) has run out. Ready exits 0; a failure, a replacement by a newer deploy and a
+timeout exit non-zero. Ctrl-C and the timeout end only the wait: the rollback carries
+on in the platform, and the error names the exact command to pick the wait up again
+(heroctl deployments wait <deployment-id> --project <project>).
 
 A revision recorded before the listen port and health check were captured has
 neither; the deployment keeps its current values for those and the output says so.
@@ -98,6 +104,9 @@ A deployment with a volume is stopped and started again, which takes it offline 
 a short while.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := parseWaitTimeout(timeout); err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
 			app := args[0]
@@ -132,12 +141,13 @@ a short while.`,
 				return fmt.Errorf("rollback: %w", err)
 			}
 			printRollbackSubmitted(out, res, rev, app, projectName)
-			return nil
+			return waitForRollback(ctx, deps, out, res, rev, project.ID, app, projectName, timeout)
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().BoolVar(&force, "force", false, "Do not ask for confirmation")
+	cmd.Flags().DurationVar(&timeout, "timeout", defaultWaitTimeout, "How long to wait for the rolled-back deployment to become ready, e.g. 10m; it continues on the platform after that (resume with: heroctl deployments wait)")
 	return cmd
 }
 
