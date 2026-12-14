@@ -18,7 +18,7 @@ func networkRules(n *toml.NetworkConfig) ([]client.EgressRule, error) {
 	}
 	rules, err := parseRules(n.Rules)
 	if err != nil {
-		return nil, fmt.Errorf("hero.toml [network]: %w", err)
+		return nil, fmt.Errorf("[network]: %w", err)
 	}
 	return rules, nil
 }

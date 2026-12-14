@@ -63,10 +63,11 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
    ```
 
 2. **Validate your configuration**:
-   Ensure your `hero.toml` syntax is correct:
+   Check your `hero.toml` before you deploy it (no login needed):
    ```bash
-   heroctl validate
+   heroctl validate            # or: heroctl validate path/to/hero.toml
    ```
+   The check is strict. An unknown key (a typo such as `memroy_mb`, which the message answers with "did you mean memory_mb?", or `port` under `[app]` instead of `[deploy]`) and an invalid value (a `port` outside 1-65535, a `health_check_port` outside 0-65535, an HTTP `health_path` that does not start with `/`, a negative `cpu`, `memory_mb` or replica count) are errors: every problem is listed with the file name and the exact key, and the command exits non-zero. The keys under `[env]` and `[labels]` are yours and are not checked for spelling. `heroctl deploy` runs the same checks first and stops before it builds, pushes or submits anything.
 
 3. **Deploy your project**:
    Navigate to your project directory containing your `hero.toml` and run:
@@ -90,7 +91,7 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
    ```
    The action ([infra-heroes/deploy-action](https://github.com/Infra-Heroes/deploy-action)) builds the image from your Dockerfile and deploys it; `image:` deploys an existing one instead. On other CI systems install heroctl with `curl -fsSL https://infra-heroes.de/install.sh | bash` and run `heroctl deploy --project my-project --yes --token "$HERO_TOKEN"`.
    `heroctl logs`, `deployments rollback` and the other commands take `--token` as well.
-   Keys in `hero.toml` that heroctl does not know (for example `port` under `[app]` instead of `[deploy]`) are reported as warnings.
+   Keys in `hero.toml` that heroctl does not know (for example `port` under `[app]` instead of `[deploy]`) and invalid values are errors, not warnings: `deploy` refuses the file before the build, with the same messages as `heroctl validate`.
 
    **What `deploy` waits for.** Right after the submission `deploy` prints the deployment ID, then waits for *that* deployment (never merely "the app") and prints a line whenever its readiness changes:
 

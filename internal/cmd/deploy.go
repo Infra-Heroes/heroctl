@@ -73,6 +73,11 @@ Docker image to the hero registry, then submits a new deployment to hero-api.
 
 The project must already exist (create with: heroctl projects create <name>).
 
+hero.toml is checked first, exactly as "heroctl validate" checks it: an unknown
+key (a typo such as memroy_mb) or an invalid value (a port outside 1-65535, an
+HTTP health_path without a leading "/") stops the deploy before anything is
+built, pushed or submitted. Check a file without deploying: heroctl validate [file].
+
 With --image the build and the push are skipped and the deployment runs the
 given image as it is, so no Docker is needed on this machine. The image must be
 one the platform can pull without credentials: a public image, or one in the
