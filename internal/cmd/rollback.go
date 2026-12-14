@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"os"
+	"io"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -27,10 +27,22 @@ func deploymentsRevisionsCmd(deps *Deps) *cobra.Command {
 		Use:   "revisions <app>",
 		Short: "List what has been deployed: the history a rollback goes back to",
 		Long: `Every deploy, resize, environment change and rollback leaves a revision behind.
-The newest is on top; the one that runs now is marked with *.
+The newest is on top. The revision that serves production now is marked with *;
+it is the newest revision of the deployment that serves, so several revisions with
+the same image are never all marked. When the platform cannot tell which revision
+is live (nothing serves, or no revision was recorded for the serving deployment),
+nothing is marked and the output says so.
+
+PORT / CHECK is the listen port and health check the revision recorded, which a
+rollback restores. Revisions from before these were captured say "not captured";
+rolling back to one keeps the deployment's current port and check.
+
+The last line names the revision "rollback" without a revision would use: the
+newest one before the live revision that previously served production. When that
+cannot be told reliably, none is named and a revision has to be given.
 
   heroctl deployments revisions my-app --project my-project
-  heroctl deployments rollback my-app --project my-project              go back one revision
+  heroctl deployments rollback my-app --project my-project              go back to the revision that served before
   heroctl deployments rollback my-app <revision> --project my-project   go back to a given one`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -47,7 +59,7 @@ The newest is on top; the one that runs now is marked with *.
 				fmt.Printf("%s has no revisions yet.\n", args[0])
 				return nil
 			}
-			printRevisions(got)
+			printRevisions(cmd.OutOrStdout(), got, args[0], projectName)
 			return nil
 		},
 	}
@@ -60,20 +72,43 @@ The newest is on top; the one that runs now is marked with *.
 func deploymentsRollbackCmd(deps *Deps) *cobra.Command {
 	var projectName string
 	var force bool
+	timeout := defaultWaitTimeout
 	cmd := &cobra.Command{
 		Use:   "rollback <app> [revision]",
 		Short: "Put an earlier revision of a deployment back into service",
-		Long: `Redeploys an earlier image with the CPU, memory, environment and replica count it
-had. Without a revision the one before the newest is used, which undoes the last
-deploy or change. A revision is the id from "heroctl deployments revisions"; the
-last characters are enough as long as they are unique.
+		Long: `Redeploys an earlier revision with the image, CPU, memory, environment, replica
+count, listen port and health check it had. A revision is the id from
+"heroctl deployments revisions"; the last characters are enough as long as they
+are unique.
 
-The rollback is a deploy of its own and shows up in the history, so it can be
-undone the same way. A deployment with a volume is stopped and started again,
-which takes it offline for a short while.`,
+Without a revision, the revision that served production before the live one is
+used. That is not simply "the one before the newest": a deploy that failed and was
+rolled back by the platform, or a staged version, never served and is skipped.
+When the platform cannot tell reliably (a record is missing, or an older API does
+not say), rollback stops and asks for a revision.
+
+The target is shown before anything is sent. After it is submitted, the output names
+the revision you asked for and the new revision the rollback created (a rollback is
+a deploy of its own and appears in the history, so it can be undone the same way).
+Only the new revision is marked live. "Submitted" is not "ready": the command then
+waits, as "heroctl deploy" does, until the rolled-back deployment is ready (the new
+version passes its health check and receives traffic), over, or --timeout (default
+5m) has run out. Ready exits 0; a failure, a replacement by a newer deploy and a
+timeout exit non-zero. Ctrl-C and the timeout end only the wait: the rollback carries
+on in the platform, and the error names the exact command to pick the wait up again
+(heroctl deployments wait <deployment-id> --project <project>).
+
+A revision recorded before the listen port and health check were captured has
+neither; the deployment keeps its current values for those and the output says so.
+A deployment with a volume is stopped and started again, which takes it offline for
+a short while.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := parseWaitTimeout(timeout); err != nil {
+				return err
+			}
 			ctx := cmd.Context()
+			out := cmd.OutOrStdout()
 			app := args[0]
 			project, err := resolveProject(ctx, deps, projectName)
 			if err != nil {
@@ -85,19 +120,19 @@ which takes it offline for a short while.`,
 			if err != nil {
 				return fmt.Errorf("list revisions: %w", err)
 			}
-			want := ""
+			var rev *client.DeploymentRevision
 			if len(args) == 2 {
-				want = args[1]
+				rev, err = pickRevision(got.Revisions, args[1])
+			} else {
+				rev, err = defaultRevision(got, app, projectName)
 			}
-			rev, err := pickRevision(got.Revisions, want)
 			if err != nil {
 				return err
 			}
 
-			if !force && !confirm(cmd.InOrStdin(), fmt.Sprintf(
-				"Roll %q back to %s (%s, %d CPU, %d MB, %d replica(s))? It is redeployed.",
-				app, shortID(rev.ID), shortImage(rev.Image), rev.CPU, rev.MemoryMB, rev.Replicas)) {
-				fmt.Println("Aborted.")
+			printRollbackTarget(out, app, rev, got)
+			if !force && !confirm(cmd.InOrStdin(), "Redeploy it?") {
+				_, _ = fmt.Fprintln(out, "Aborted.")
 				return nil
 			}
 
@@ -105,26 +140,54 @@ which takes it offline for a short while.`,
 			if err != nil {
 				return fmt.Errorf("rollback: %w", err)
 			}
-			fmt.Printf("Rolling %q back to %s (%s). Check it with: heroctl deployments get %s --project %s\n",
-				app, shortID(rev.ID), shortImage(res.Image), app, projectName)
-			return nil
+			printRollbackSubmitted(out, res, rev, app, projectName)
+			return waitForRollback(ctx, deps, out, res, rev, project.ID, app, projectName, timeout)
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().BoolVar(&force, "force", false, "Do not ask for confirmation")
+	cmd.Flags().DurationVar(&timeout, "timeout", defaultWaitTimeout, "How long to wait for the rolled-back deployment to become ready, e.g. 10m; it continues on the platform after that (resume with: heroctl deployments wait)")
 	return cmd
 }
 
-// pickRevision chooses the revision to roll back to from a history that comes
-// newest first. No name means the one before the newest, so that "roll back"
-// undoes the last change; a name is an id or the end of one.
+// defaultRevision is the revision a rollback without a name goes to: the one the
+// API says served production before the live one. The API decides, because it has
+// the deployment rows; counting back in the list cannot tell a revision that
+// served from one the platform rolled back or that waited as a staged version.
+// Without an answer there is no default, and the user is told how to choose.
+func defaultRevision(got *client.DeploymentRevisions, app, project string) (*client.DeploymentRevision, error) {
+	list := fmt.Sprintf("heroctl deployments revisions %s --project %s", app, project)
+	pick := fmt.Sprintf("heroctl deployments rollback %s <revision> --project %s", app, project)
+	var reason string
+	switch {
+	case len(got.Revisions) < 2:
+		return nil, fmt.Errorf("there is no earlier revision to roll back to")
+	case !got.KnowsLiveRevision:
+		reason = "this platform version does not say which revision served before"
+	case got.PreviousLiveRevisionID == nil:
+		reason = got.PreviousLiveRevisionReason
+		if reason == "" {
+			reason = "none of the earlier revisions is known to have served production"
+		}
+	default:
+		for i := range got.Revisions {
+			if got.Revisions[i].ID == *got.PreviousLiveRevisionID {
+				return &got.Revisions[i], nil
+			}
+		}
+		return nil, fmt.Errorf("the revision that served before, %s, is not among the newest %d; name it: %s",
+			*got.PreviousLiveRevisionID, len(got.Revisions), pick)
+	}
+	return nil, fmt.Errorf("cannot tell which revision to go back to: %s.\nList them with: %s\nThen name one: %s", reason, list, pick)
+}
+
+// pickRevision finds the revision a name stands for in a history that comes newest
+// first: an id or the end of one. Choosing one when no name is given is
+// defaultRevision's job, which asks the API.
 func pickRevision(revs []client.DeploymentRevision, want string) (*client.DeploymentRevision, error) {
 	if want == "" {
-		if len(revs) < 2 {
-			return nil, fmt.Errorf("there is no earlier revision to roll back to")
-		}
-		return &revs[1], nil
+		return nil, fmt.Errorf("no revision given")
 	}
 	want = strings.ToLower(want)
 	if len(want) < minRevisionSuffix {
@@ -146,21 +209,79 @@ func pickRevision(revs []client.DeploymentRevision, want string) (*client.Deploy
 	}
 }
 
-func printRevisions(r *client.DeploymentRevisions) {
-	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "\tREVISION\tIMAGE\tCPU\tMEM(MB)\tREPLICAS\tBY\tWHEN")
+func printRevisions(w io.Writer, r *client.DeploymentRevisions, app, project string) {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "\tREVISION\tIMAGE\tCPU\tMEM(MB)\tREPLICAS\tPORT / CHECK\tBY\tWHEN")
+	live := false
 	for _, v := range r.Revisions {
 		mark := " "
 		if v.Current {
-			mark = "*"
+			mark, live = "*", true
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\n",
-			mark, shortID(v.ID), shortImage(v.Image), v.CPU, v.MemoryMB, v.Replicas, dash(v.CreatedBy), when(v.CreatedAt))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\n",
+			mark, shortID(v.ID), shortImage(v.Image), v.CPU, v.MemoryMB, v.Replicas, runtimeText(v), dash(v.CreatedBy), when(v.CreatedAt))
 	}
 	_ = tw.Flush()
 	if int(r.Total) > len(r.Revisions) {
-		fmt.Printf("\nShowing %d of %d. More with --limit.\n", len(r.Revisions), r.Total)
+		_, _ = fmt.Fprintf(w, "\nShowing %d of %d. More with --limit.\n", len(r.Revisions), r.Total)
 	}
+	if !r.KnowsLiveRevision {
+		return // an older API: the mark is all it says
+	}
+	_, _ = fmt.Fprintln(w)
+	switch {
+	case r.LiveRevisionID == nil:
+		_, _ = fmt.Fprintf(w, "Live revision: unavailable (%s). None is marked.\n", orDefault(r.LiveRevisionReason, "the platform cannot identify it"))
+	case !live:
+		_, _ = fmt.Fprintf(w, "Live revision: %s (not on this page)\n", *r.LiveRevisionID)
+	default:
+		_, _ = fmt.Fprintf(w, "Live revision: %s\n", *r.LiveRevisionID)
+	}
+	if r.PreviousLiveRevisionID != nil {
+		_, _ = fmt.Fprintf(w, "Rollback without a revision goes to: %s (the one that served before)\n", shortID(*r.PreviousLiveRevisionID))
+	} else {
+		_, _ = fmt.Fprintf(w, "Rollback without a revision: not possible (%s); name a revision: heroctl deployments rollback %s <revision> --project %s\n",
+			orDefault(r.PreviousLiveRevisionReason, "no earlier revision is known to have served"), app, project)
+	}
+}
+
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+// runtimeText is the port and health check a revision recorded, as one cell.
+func runtimeText(v client.DeploymentRevision) string {
+	if !v.RuntimeCaptured || v.Port == nil {
+		return "not captured"
+	}
+	return checkText(*v.Port, v.HealthCheckType, v.HealthPath, v.HealthCheckPort)
+}
+
+// checkText words a port and a health check: "80, http /index.html", "9000, tcp
+// on port 9100", "80, no check".
+func checkText(port int32, typ, path *string, checkPort *int32) string {
+	kind := "http"
+	if typ != nil && *typ != "" {
+		kind = *typ
+	}
+	text := fmt.Sprintf("%d, %s", port, kind)
+	switch kind {
+	case "http":
+		p := "/"
+		if path != nil && *path != "" {
+			p = *path
+		}
+		text += " " + p
+	case "none":
+		text = fmt.Sprintf("%d, no check (worker)", port)
+	}
+	if kind != "none" && checkPort != nil && *checkPort > 0 {
+		text += fmt.Sprintf(" on port %d", *checkPort)
+	}
+	return text
 }
 
 // shortID is the last eight characters: the part of a time-ordered id that

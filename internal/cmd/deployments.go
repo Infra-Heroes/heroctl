@@ -3,10 +3,11 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 func deploymentsCmd(deps *Deps) *cobra.Command {
@@ -25,89 +26,83 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 
 func deploymentsListCmd(deps *Deps) *cobra.Command {
 	var listProject string
+	var history bool
 	list := &cobra.Command{
 		Use:   "list",
-		Short: "List deployments for a project",
-		Args:  cobra.NoArgs,
+		Short: "List the apps of a project",
+		Long: `Shows one row per app: the deployment that serves production, or when none does
+the latest attempt and its status. An app that was deployed fifty times is one line,
+not fifty.
+
+  SERVING  yes when the row is the deployment serving production, no when nothing
+           serves and the row is the app's latest attempt (failed, stopped, ...)
+  NOTES    what else the app has: a newer attempt that failed while the row shown
+           keeps serving, and a staged version waiting beside production
+
+Use "heroctl deployments get <app>" for the details of one app, including the
+revision that is live, and --history for every deployment attempt, oldest first
+(the list this command used to print).
+
+  heroctl deployments list --project my-project
+  heroctl deployments list --project my-project --history`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := resolveProject(cmd.Context(), deps, listProject)
 			if err != nil {
 				return err
 			}
-			ds, err := deps.Client.ListDeployments(cmd.Context(), project.ID)
+			if history {
+				return printDeploymentHistory(cmd, deps, project.ID)
+			}
+			apps, err := deps.Client.ListApps(cmd.Context(), project.ID)
 			if err != nil {
 				return fmt.Errorf("list deployments: %w", err)
 			}
-			if len(ds) == 0 {
+			if len(apps) == 0 {
 				fmt.Println("No deployments for this project.")
 				return nil
 			}
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "APP\tSTATUS\tREPLICAS\tSCOPE\tHOSTNAME\tIMAGE\tCPU\tMEM(MB)\tPORT\tCREATED")
-			for _, d := range ds {
-				scope := d.ServiceScope
-				if scope == "" {
-					scope = "public"
-				}
-				replicasStr := fmt.Sprintf("%d", d.Replicas)
-				if d.MinReplicas != d.MaxReplicas {
-					replicasStr = fmt.Sprintf("%d/%d-%d", d.Replicas, d.MinReplicas, d.MaxReplicas)
-				}
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
-					d.AppName, d.Status, replicasStr, scope, d.Hostname, d.Image, d.CPU, d.MemoryMB, d.Port, d.CreatedAt)
-			}
-			return w.Flush()
+			return printApps(cmd.OutOrStdout(), apps, listProject)
 		},
 	}
 	list.Flags().StringVar(&listProject, "project", "", "Project name (required)")
 	_ = list.MarkFlagRequired("project")
+	list.Flags().BoolVar(&history, "history", false, "List every deployment attempt, oldest first, instead of one row per app")
 	return list
 }
 
-func deploymentsGetCmd(deps *Deps) *cobra.Command {
-	var getProject string
-	get := &cobra.Command{
-		Use:   "get <app>",
-		Short: "Get the latest deployment for an app",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			project, err := resolveProject(cmd.Context(), deps, getProject)
-			if err != nil {
-				return err
-			}
-			d, err := deps.Client.GetDeployment(cmd.Context(), project.ID, args[0])
-			if err != nil {
-				return fmt.Errorf("get deployment: %w", err)
-			}
-			scope := d.ServiceScope
-			if scope == "" {
-				scope = "public"
-			}
-			fmt.Printf("App:       %s\n", d.AppName)
-			fmt.Printf("ID:        %s\n", d.ID)
-			fmt.Printf("Status:    %s\n", d.Status)
-			printReadiness(cmd.OutOrStdout(), readinessOf(cmd.Context(), deps, project.ID, getProject, d))
-			fmt.Printf("Replicas:  %d (min: %d, max: %d)\n", d.Replicas, d.MinReplicas, d.MaxReplicas)
-			fmt.Printf("Scope:     %s\n", scope)
-			fmt.Printf("Hostname:  %s\n", d.Hostname)
-			fmt.Printf("Image:     %s\n", d.Image)
-			fmt.Printf("CPU:       %d\n", d.CPU)
-			fmt.Printf("Memory MB: %d\n", d.MemoryMB)
-			fmt.Printf("Port:      %d\n", d.Port)
-			if len(d.Labels) > 0 {
-				var labelPairs []string
-				for k, v := range d.Labels {
-					labelPairs = append(labelPairs, fmt.Sprintf("%s=%s", k, v))
-				}
-				fmt.Printf("Labels:    %s\n", strings.Join(labelPairs, ", "))
-			}
-			fmt.Printf("Created:   %s\n", d.CreatedAt)
-			return nil
-		},
+// printDeploymentHistory is the full list of deployment attempts, as it always
+// was.
+func printDeploymentHistory(cmd *cobra.Command, deps *Deps, projectID string) error {
+	ds, err := deps.Client.ListDeployments(cmd.Context(), projectID)
+	if err != nil {
+		return fmt.Errorf("list deployments: %w", err)
 	}
-	get.Flags().StringVar(&getProject, "project", "", "Project name (required)")
-	_ = get.MarkFlagRequired("project")
-	return get
+	if len(ds) == 0 {
+		fmt.Println("No deployments for this project.")
+		return nil
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "APP\tSTATUS\tREPLICAS\tSCOPE\tHOSTNAME\tIMAGE\tCPU\tMEM(MB)\tPORT\tCREATED")
+	for _, d := range ds {
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n",
+			d.AppName, d.Status, replicasText(d), scopeOf(d), d.Hostname, d.Image, d.CPU, d.MemoryMB, d.Port, d.CreatedAt)
+	}
+	return w.Flush()
+}
+
+func scopeOf(d client.Deployment) string {
+	if d.ServiceScope == "" {
+		return "public"
+	}
+	return d.ServiceScope
+}
+
+func replicasText(d client.Deployment) string {
+	if d.MinReplicas != d.MaxReplicas {
+		return fmt.Sprintf("%d/%d-%d", d.Replicas, d.MinReplicas, d.MaxReplicas)
+	}
+	return fmt.Sprintf("%d", d.Replicas)
 }
 
 func deploymentsStopCmd(deps *Deps) *cobra.Command {
