@@ -130,23 +130,41 @@ func deploymentsStopCmd(deps *Deps) *cobra.Command {
 
 func deploymentsDeleteCmd(deps *Deps) *cobra.Command {
 	var deleteProject string
+	var yes bool
 	del := &cobra.Command{
-		Use:   "delete <app>",
+		Use:   "delete <app> --project <project> [--yes]",
 		Short: "Hard-delete a deployment (stops if running, removes all records)",
-		Args:  cobra.ExactArgs(1),
+		Long: `Hard-delete an app: stop it and remove it with all its deployments, its alert
+rules and its schedule. This cannot be undone. Its volumes are kept, stay
+available and are still billed; remove them with "heroctl volumes destroy".
+
+In a terminal the command names the app and project and asks first; anything
+but "y" or "yes" (including just Enter) aborts. Without a terminal it refuses
+and sends nothing, unless --yes is given.`,
+		Example: `  heroctl deployments delete web --project shop
+  heroctl deployments delete web --project shop --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			app := args[0]
+			prompt := fmt.Sprintf("Delete app %q in project %q? This stops it and removes the app with all its deployments; it cannot be undone. Its volumes are kept and still billed (remove them with heroctl volumes destroy).", app, deleteProject)
+			noTerminal := fmt.Errorf("deleting app %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: heroctl deployments delete %s --project %s --yes", app, deleteProject, app, deleteProject)
+			ok, err := confirmDestructiveWith(cmd, yes, prompt, noTerminal)
+			if err != nil || !ok {
+				return err
+			}
 			project, err := resolveProject(cmd.Context(), deps, deleteProject)
 			if err != nil {
 				return err
 			}
-			if err := deps.Client.DeleteDeployment(cmd.Context(), project.ID, args[0]); err != nil {
+			if err := deps.Client.DeleteDeployment(cmd.Context(), project.ID, app); err != nil {
 				return fmt.Errorf("delete deployment: %w", err)
 			}
-			fmt.Printf("Deployment %s deleted.\n", args[0])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deployment %s deleted.\n", app)
 			return nil
 		},
 	}
 	del.Flags().StringVar(&deleteProject, "project", "", "Project name (required)")
+	del.Flags().BoolVar(&yes, "yes", false, "Do not ask for confirmation (for scripts)")
 	_ = del.MarkFlagRequired("project")
 	return del
 }

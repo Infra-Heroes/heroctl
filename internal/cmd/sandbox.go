@@ -177,11 +177,17 @@ func sandboxLifecycleCmd(deps *Deps, verb string) *cobra.Command {
 // confirmDestructive asks for confirmation unless yes is set. It needs a terminal to ask
 // on and refuses without one. It reports whether to go ahead.
 func confirmDestructive(cmd *cobra.Command, yes bool, verb, prompt string) (bool, error) {
+	return confirmDestructiveWith(cmd, yes, prompt, fmt.Errorf("%s needs confirmation and there is no terminal to ask on; run again with --yes", verb))
+}
+
+// confirmDestructiveWith is confirmDestructive with the error for the no-terminal case
+// supplied by the caller, for commands whose retry hint needs more than "--yes".
+func confirmDestructiveWith(cmd *cobra.Command, yes bool, prompt string, noTerminal error) (bool, error) {
 	if yes {
 		return true, nil
 	}
 	if !stdinIsTerminal() {
-		return false, fmt.Errorf("%s needs confirmation and there is no terminal to ask on; run again with --yes", verb)
+		return false, noTerminal
 	}
 	if !confirm(cmd.InOrStdin(), prompt) {
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
