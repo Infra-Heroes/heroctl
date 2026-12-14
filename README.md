@@ -11,6 +11,10 @@ Manage your MicroVM deployments, volumes, secrets, and configurations effortless
 
 [Explore Infra-Heroes](https://www.infra-heroes.de) • [Documentation](https://www.infra-heroes.de/docs) • [Showcase Examples](https://github.com/Infra-Heroes/hero-showcase)
 
+![heroctl: init, deploy, curl and delete of a Go app](docs/media/heroctl-demo.gif)
+
+*A real session with heroctl v1.33.1: the Go starter is ready 9 seconds after the deploy is submitted. Only the docker build is sped up. [Video (MP4, 52 s)](docs/media/heroctl-demo.mp4), recorded with [vhs](https://github.com/charmbracelet/vhs) from [heroctl-demo.tape](docs/media/heroctl-demo.tape).*
+
 </div>
 
 ---
