@@ -32,6 +32,12 @@ Install the latest release with the install script:
 curl -sL https://infra-heroes.de/install.sh | bash
 ```
 
+Or with Homebrew (macOS and Linux):
+
+```bash
+brew install infra-heroes/tap/heroctl
+```
+
 *(For other platforms, or to pick a version, download the binary directly from [infra-heroes.de/downloads/heroctl](https://infra-heroes.de/downloads/heroctl/)).*
 
 ---
