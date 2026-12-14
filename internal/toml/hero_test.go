@@ -151,41 +151,6 @@ func TestParse_VerifyDomainsIsOffUnlessSet(t *testing.T) {
 	}
 }
 
-func TestParse_WarnsAboutKeysThatAreIgnored(t *testing.T) {
-	cfg, err := Parse(strings.NewReader(`
-[app]
-name = "x"
-port = 80
-bogus = 1
-
-[deploy]
-health_path = "/"
-cpuu = 2
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Deploy.Port != 8080 {
-		t.Fatalf("port under [app] must not take effect, got %d", cfg.Deploy.Port)
-	}
-	got := strings.Join(cfg.Warnings, "\n")
-	for _, want := range []string{`"app.port" is ignored: port belongs under [deploy]`, `"app.bogus"`, `"deploy.cpuu"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("warnings %q miss %q", got, want)
-		}
-	}
-}
-
-func TestParse_NoWarningsForAValidFile(t *testing.T) {
-	cfg, err := Parse(strings.NewReader("[app]\nname = \"x\"\n[deploy]\nport = 80\nhealth_path = \"/\"\n[env]\nA = \"b\"\n[[volumes]]\nname = \"v\"\nmount = \"/d\"\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Warnings) != 0 {
-		t.Errorf("unexpected warnings: %v", cfg.Warnings)
-	}
-}
-
 func TestParse_Databases(t *testing.T) {
 	cfg, err := Parse(strings.NewReader(`
 [app]
@@ -213,8 +178,8 @@ version = 8.4
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Databases) != 3 || len(cfg.Warnings) != 0 {
-		t.Fatalf("databases=%v warnings=%v", cfg.Databases, cfg.Warnings)
+	if len(cfg.Databases) != 3 {
+		t.Fatalf("databases=%v", cfg.Databases)
 	}
 	for i, want := range []string{"17", "7", "8.4"} {
 		if got := cfg.Databases[i].VersionString(); got != want {
@@ -252,9 +217,6 @@ memory_mb = 256
 	d := cfg.Deploy
 	if !d.Worker || d.HealthCheckType != "none" || !d.Private || d.HealthPath != "/" {
 		t.Errorf("worker = %+v", d)
-	}
-	if len(cfg.Warnings) != 0 {
-		t.Errorf("worker is a known key: %v", cfg.Warnings)
 	}
 }
 
@@ -296,9 +258,6 @@ memory_mb = 1024
 	if len(cfg.Jobs) != 1 || cfg.Jobs[0].AppName("shop") != "shop-cleanup" || cfg.Jobs[0].MemoryMB != 1024 {
 		t.Errorf("jobs = %+v", cfg.Jobs)
 	}
-	if len(cfg.Warnings) != 0 {
-		t.Errorf("jobs is a known key: %v", cfg.Warnings)
-	}
 }
 
 func TestParse_JobsRefuseWhatWouldFailLate(t *testing.T) {
@@ -331,8 +290,8 @@ func TestParseNetwork(t *testing.T) {
 		t.Fatalf("no section: %+v %v", cfg.Network, err)
 	}
 	cfg, err = Parse(strings.NewReader(base + "[network]\nmode = \"allow\"\nrules = [\"api.example.org:443\", \"10.0.0.0/8\"]\n"))
-	if err != nil || cfg.Network.Mode != "allow" || len(cfg.Network.Rules) != 2 || len(cfg.Warnings) != 0 {
-		t.Fatalf("allow: %+v %v %v", cfg.Network, err, cfg.Warnings)
+	if err != nil || cfg.Network.Mode != "allow" || len(cfg.Network.Rules) != 2 {
+		t.Fatalf("allow: %+v %v", cfg.Network, err)
 	}
 	many := make([]string, MaxNetworkRules+1)
 	for i := range many {

@@ -1,0 +1,40 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
+	"github.com/Infra-Heroes/heroctl/internal/toml"
+)
+
+// checkHeroFile is the one validation of a hero.toml, shared by "heroctl
+// validate" and "heroctl deploy": the file's syntax, unknown keys and invalid
+// values (internal/toml), then what the command line adds to it: the app name's
+// length, environment and label keys, and the [network] rules. file is the name
+// the messages use. The returned rules are the checked [network] rules.
+func checkHeroFile(file string, r io.Reader) (*toml.HeroConfig, []client.EgressRule, error) {
+	cfg, err := toml.ParseNamed(file, r)
+	if err != nil {
+		return nil, nil, err
+	}
+	var errs []error
+	if err := validateAppName(cfg.App.Name); err != nil {
+		errs = append(errs, fmt.Errorf("%s: [app] name: %w", file, err))
+	}
+	if err := validateEnv(cfg.Env); err != nil {
+		errs = append(errs, fmt.Errorf("%s: [env]: %w", file, err))
+	}
+	if err := validateLabels(cfg.Labels); err != nil {
+		errs = append(errs, fmt.Errorf("%s: [labels]: %w", file, err))
+	}
+	rules, err := networkRules(cfg.Network)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("%s: %w", file, err))
+	}
+	if len(errs) > 0 {
+		return nil, nil, errors.Join(errs...)
+	}
+	return cfg, rules, nil
+}

@@ -123,21 +123,15 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 		return nil, nil, fmt.Errorf("--image %q must not contain whitespace", o.imageRef)
 	}
 
-	// 1. Parse hero.toml.
+	// 1. Read and check hero.toml: the same checks as "heroctl validate".
 	f, err := os.Open("hero.toml")
 	if err != nil {
 		return nil, nil, fmt.Errorf("hero.toml not found in current directory: %w", err)
 	}
-	heroCfg, err := toml.Parse(f)
+	heroCfg, netRules, err := checkHeroFile("hero.toml", f)
 	_ = f.Close()
 	if err != nil {
 		return nil, nil, err
-	}
-	for _, w := range heroCfg.Warnings {
-		fmt.Fprintf(os.Stderr, "Warning: hero.toml: %s\n", w)
-	}
-	if err := validateAppName(heroCfg.App.Name); err != nil {
-		return nil, nil, fmt.Errorf("hero.toml: %w", err)
 	}
 	if o.stage && o.preview != "" {
 		return nil, nil, fmt.Errorf("--stage and --preview do not go together: a o.preview is a separate app already")
@@ -161,16 +155,6 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 		for _, n := range notes {
 			fmt.Fprintf(os.Stderr, "Preview: %s\n", n)
 		}
-	}
-	if err := validateEnv(heroCfg.Env); err != nil {
-		return nil, nil, fmt.Errorf("hero.toml [env]: %w", err)
-	}
-	if err := validateLabels(heroCfg.Labels); err != nil {
-		return nil, nil, fmt.Errorf("hero.toml [labels]: %w", err)
-	}
-	netRules, err := networkRules(heroCfg.Network)
-	if err != nil {
-		return nil, nil, err
 	}
 	if o.preview != "" && heroCfg.Network != nil {
 		// A o.preview shares the project with the real app; it must not
