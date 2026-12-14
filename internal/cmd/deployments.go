@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -43,6 +42,19 @@ Use "heroctl deployments get <app>" for the details of one app, including the
 revision that is live, and --history for every deployment attempt, oldest first
 (the list this command used to print).
 
+With --json the result is an array (empty: []), one object per app:
+
+  app_name, deployment_id, status, is_serving, url (https://..., null if private),
+  hostname, service_scope, image, cpu, memory_mb, port, replicas, min_replicas,
+  max_replicas, created_at, attempt_count
+  latest_attempt   {deployment_id, status, image, created_at, updated_at} or null
+  staged           {deployment_id, status, image, created_at, next_url} or null
+
+With --history it is one object per attempt, oldest first, with the same per-deployment
+fields (not is_serving, attempt_count, latest_attempt, staged).
+
+` + jsonFailureHelp + `
+
   heroctl deployments list --project my-project
   heroctl deployments list --project my-project --history`,
 		Args: cobra.NoArgs,
@@ -58,8 +70,11 @@ revision that is live, and --history for every deployment attempt, oldest first
 			if err != nil {
 				return fmt.Errorf("list deployments: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, appsJSON(apps))
+			}
 			if len(apps) == 0 {
-				fmt.Println("No deployments for this project.")
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No deployments for this project.")
 				return nil
 			}
 			return printApps(cmd.OutOrStdout(), apps, listProject)
@@ -68,7 +83,7 @@ revision that is live, and --history for every deployment attempt, oldest first
 	list.Flags().StringVar(&listProject, "project", "", "Project name (required)")
 	_ = list.MarkFlagRequired("project")
 	list.Flags().BoolVar(&history, "history", false, "List every deployment attempt, oldest first, instead of one row per app")
-	return list
+	return markJSON(list)
 }
 
 // printDeploymentHistory is the full list of deployment attempts, as it always
@@ -78,11 +93,14 @@ func printDeploymentHistory(cmd *cobra.Command, deps *Deps, projectID string) er
 	if err != nil {
 		return fmt.Errorf("list deployments: %w", err)
 	}
+	if jsonMode(cmd) {
+		return writeJSON(cmd, historyJSON(ds))
+	}
 	if len(ds) == 0 {
-		fmt.Println("No deployments for this project.")
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No deployments for this project.")
 		return nil
 	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "APP\tSTATUS\tREPLICAS\tSCOPE\tHOSTNAME\tIMAGE\tCPU\tMEM(MB)\tPORT\tCREATED")
 	for _, d := range ds {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n",

@@ -56,6 +56,13 @@ type waitAPI struct {
 	polls   int
 	posts   int
 	created map[string]any
+	// refuse, when set, is the HTTP status every deployment submission is refused with.
+	refuse int
+	// failPost, when set, is the number (1-based) of the submission that is refused
+	// with a 500: the first is the app, the next ones are its jobs.
+	failPost int
+	// bodies is the body of every submission.
+	bodies []map[string]any
 }
 
 func (a *waitAPI) server(t *testing.T) *httptest.Server {
@@ -70,8 +77,26 @@ func (a *waitAPI) server(t *testing.T) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(map[string]any{"name": "org"})
 		case key == "GET /api/v1/projects":
 			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "proj-1", "name": "app"}})
+		case key == "POST /api/v1/registry/credentials":
+			_ = json.NewEncoder(w).Encode(map[string]any{"username": "u", "password": "secret"})
+		case key == "GET /api/v1/projects/proj-1/volumes":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "vol-1", "name": "data", "status": "detached"}})
+		case key == "GET /api/v1/projects/proj-1/deployments":
+			_ = json.NewEncoder(w).Encode([]map[string]any{})
 		case key == "POST /api/v1/projects/proj-1/deployments":
 			a.posts++
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			a.bodies = append(a.bodies, body)
+			if a.refuse != 0 || a.failPost == a.posts {
+				status := a.refuse
+				if status == 0 {
+					status = http.StatusInternalServerError
+				}
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "insufficient balance"})
+				return
+			}
 			w.WriteHeader(http.StatusCreated)
 			created := map[string]any{"id": "dep-1", "app_name": "web", "hostname": "web.example"}
 			for k, v := range a.created {

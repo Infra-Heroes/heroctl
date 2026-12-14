@@ -25,6 +25,14 @@ type readinessView struct {
 	FailureUnknown bool
 	// LogsCommand is the exact command that shows the app's output, "" when ready.
 	LogsCommand string
+
+	// What the view was made from, for the JSON output, which reports the
+	// platform's own answer and not these words. ByID is the status of the
+	// deployment by its ID, nil when that could not be read; Err is why. Flag is
+	// the app-name health flag, set only when ByID is nil and the flag was read.
+	ByID *client.DeploymentReadiness
+	Err  error
+	Flag *client.DeploymentStatus
 }
 
 // readinessOf asks the platform about the deployment d, by its ID. When the
@@ -46,7 +54,7 @@ func readinessOf(ctx context.Context, deps *Deps, projectID, projectName string,
 	if err == nil {
 		v := readinessView{
 			VM: st.VM, Readiness: st.Readiness, Detail: readinessDetail(st),
-			Check: st.Check, Failure: st.Failure,
+			Check: st.Check, Failure: st.Failure, ByID: st,
 		}
 		if !st.Ready {
 			v.LogsCommand = logs
@@ -65,10 +73,10 @@ func readinessOf(ctx context.Context, deps *Deps, projectID, projectName string,
 		return readinessView{
 			VM: "unknown", Readiness: "unknown",
 			Detail: fmt.Sprintf("health information unavailable: %v", err),
-			Check:  check, LogsCommand: logs,
+			Check:  check, LogsCommand: logs, Err: err,
 		}
 	}
-	v := readinessView{VM: flag.NomadStatus, Check: check, LogsCommand: logs}
+	v := readinessView{VM: flag.NomadStatus, Check: check, LogsCommand: logs, Err: err, Flag: flag}
 	if flag.NomadStatus == "running" && flag.Healthy {
 		v.Readiness, v.Detail, v.LogsCommand = "ready", "only the platform's health flag is available, and it is set", ""
 		return v

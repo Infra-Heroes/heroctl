@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"io"
 	"os/exec"
 	"strings"
 	"testing"
@@ -73,13 +74,13 @@ func TestBuildLoginPushLogsInAfterBuild(t *testing.T) {
 	var calls []string
 	orig := runEngine
 	defer func() { runEngine = orig }()
-	runEngine = func(_ context.Context, _, _ string, args ...string) error {
+	runEngine = func(_ context.Context, _ io.Writer, _, _ string, args ...string) error {
 		calls = append(calls, args[0])
 		return nil
 	}
 
 	login := func() error { calls = append(calls, "login"); return nil }
-	if err := buildLoginPush(context.Background(), "docker", "reg/org/app:abc", login); err != nil {
+	if err := buildLoginPush(context.Background(), io.Discard, "docker", "reg/org/app:abc", login); err != nil {
 		t.Fatalf("buildLoginPush: %v", err)
 	}
 
@@ -92,7 +93,7 @@ func TestBuildLoginPushLogsInAfterBuild(t *testing.T) {
 func TestBuildLoginPushSkipsLoginWhenBuildFails(t *testing.T) {
 	orig := runEngine
 	defer func() { runEngine = orig }()
-	runEngine = func(_ context.Context, _, _ string, args ...string) error {
+	runEngine = func(_ context.Context, _ io.Writer, _, _ string, args ...string) error {
 		if args[0] == "build" {
 			return errors.New("boom")
 		}
@@ -101,7 +102,7 @@ func TestBuildLoginPushSkipsLoginWhenBuildFails(t *testing.T) {
 	}
 
 	loggedIn := false
-	err := buildLoginPush(context.Background(), "docker", "reg/org/app:abc", func() error { loggedIn = true; return nil })
+	err := buildLoginPush(context.Background(), io.Discard, "docker", "reg/org/app:abc", func() error { loggedIn = true; return nil })
 	if err == nil || !strings.Contains(err.Error(), "docker build") {
 		t.Fatalf("err = %v, want docker build error", err)
 	}

@@ -182,18 +182,37 @@ func confirmDestructive(cmd *cobra.Command, yes bool, verb, prompt string) (bool
 
 // confirmDestructiveWith is confirmDestructive with the error for the no-terminal case
 // supplied by the caller, for commands whose retry hint needs more than "--yes".
+//
+// The prompt and "Aborted." go to stderr, so that stdout stays free for a result.
+// With --json nothing is ever asked, not even on a terminal: without yes the action is
+// refused before any change is sent.
 func confirmDestructiveWith(cmd *cobra.Command, yes bool, prompt string, noTerminal error) (bool, error) {
+	if err := confirmRefusal(cmd, yes, noTerminal); err != nil {
+		return false, err
+	}
 	if yes {
 		return true, nil
 	}
-	if !stdinIsTerminal() {
-		return false, noTerminal
-	}
-	if !confirm(cmd.InOrStdin(), prompt) {
-		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Aborted.")
+	if !confirmTo(cmd.InOrStdin(), cmd.ErrOrStderr(), prompt) {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Aborted.")
 		return false, nil
 	}
 	return true, nil
+}
+
+// confirmRefusal is the error that stops an action that needs confirmation when
+// nobody can be asked: no yes, and either --json or no terminal on stdin. It is nil
+// when yes is set or a person can be asked.
+func confirmRefusal(cmd *cobra.Command, yes bool, noTerminal error) error {
+	switch {
+	case yes:
+		return nil
+	case jsonMode(cmd):
+		return fmt.Errorf("with --json nothing is asked, so --yes is required: %w", noTerminal)
+	case !stdinIsTerminal():
+		return noTerminal
+	}
+	return nil
 }
 
 func sandboxDeleteCmd(deps *Deps) *cobra.Command {

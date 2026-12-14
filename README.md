@@ -54,6 +54,8 @@ Deploying your application to the Infra-Heroes cloud is effortless.
 
 **Starting an AI agent?** `heroctl init my-agent --lang agent-anthropic --project my-project` (or `agent-openai`, `agent-langgraph`) creates an agent that runs with your own model key: a small server that runs it on a signed webhook (`POST /webhook`, HMAC-SHA256 with `WEBHOOK_SECRET`) or on a schedule (`[[jobs]]`), sleeps while nothing happens (`scale_to_zero`), and reads the key from a project secret (`heroctl secrets set ANTHROPIC_API_KEY`). The README it writes shows how to trigger it and how to keep it safe (agent token, budget, approval).
 
+**Scripts and AI agents:** [Deploy, check and roll back from the CLI](docs/quickstart.md) shows one deploy-wait-verify-rollback cycle with `--json`.
+
 **Bringing an existing app?** You need two files in its root. A `Dockerfile` that starts your app, and a `hero.toml`:
 ```toml
 [app]
@@ -204,7 +206,7 @@ heroctl deployments rollback my-app 8f3c1a2b --project my-project    # go back t
 
 A revision is named by the last characters of its id, as the list shows them (at least four, as long as they are unique). The live revision is the newest one of the deployment that serves production, not "the one with the same image"; when the platform cannot tell (nothing serves, or no revision was recorded), nothing is marked and the output says so. A rollback without a revision goes to the newest revision before the live one that previously served production; a deploy that failed and was rolled back, or a staged version, is skipped, and when that cannot be told reliably the command asks for a revision.
 
-The rollback redeploys the earlier image with the CPU, memory, environment, replica count, **listen port and health check** (type, path, port override) it had, and is a revision of its own, so it can be undone the same way. Revisions from before the port and health check were captured say `not captured`; rolling back to one keeps the deployment's current port and check and prints a warning. The target is shown before the question; afterwards the output names the requested revision and the new revision the rollback created (only the new one is live) and says the rollback was *submitted*; it then waits like `heroctl deploy` does until the rolled-back deployment is ready (`--timeout`, default `5m`; exit status non-zero on a failure, a replacement or a timeout, and the error names the `heroctl deployments wait <id>` command that picks the wait up again). A deployment with a volume is stopped and started again, which takes it offline for a short while. `--force` skips the question.
+The rollback redeploys the earlier image with the CPU, memory, environment, replica count, **listen port and health check** (type, path, port override) it had, and is a revision of its own, so it can be undone the same way. Revisions from before the port and health check were captured say `not captured`; rolling back to one keeps the deployment's current port and check and prints a warning. The target is shown before the question; afterwards the output names the requested revision and the new revision the rollback created (only the new one is live) and says the rollback was *submitted*; it then waits like `heroctl deploy` does until the rolled-back deployment is ready (`--timeout`, default `5m`; exit status non-zero on a failure, a replacement or a timeout, and the error names the `heroctl deployments wait <id>` command that picks the wait up again). A deployment with a volume is stopped and started again, which takes it offline for a short while. The question goes to stderr; `--yes` skips it, and without a terminal (and with `--json`) the command refuses to run without `--yes` and sends nothing (`--force` still works as the old name of `--yes`).
 
 `heroctl deployments list --project my-project` shows one row per app (the serving deployment, else the latest attempt; a newer failed attempt and a waiting staged version are noted on the row). `--history` lists every deployment attempt.
 
@@ -559,6 +561,8 @@ rules = ["api.openai.com:443", "pypi.org:443", "10.0.0.0/8"]
 - A list the platform refuses (a hostname that does not resolve, say) stops the deploy before anything is built.
 
 ### 10. AI agents (MCP server)
+
+Prefer the plain CLI for an agent that has a terminal? See [Deploy, check and roll back from the CLI](docs/quickstart.md) (`--json` output on `deploy` and `deployments list`, `get`, `wait`, `revisions` and `rollback`).
 
 `heroctl mcp` runs a Model Context Protocol server on stdio. An MCP client such as Claude Code, Claude Desktop or Cursor starts it and gets tools for projects, deployments, status, logs, events, metrics and revisions.
 

@@ -159,7 +159,7 @@ type detailAPI struct {
 	asked     []string
 }
 
-func (d *detailAPI) run(t *testing.T) string {
+func (d *detailAPI) server(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -179,7 +179,13 @@ func (d *detailAPI) run(t *testing.T) string {
 			http.NotFound(w, r)
 		}
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func (d *detailAPI) run(t *testing.T) string {
+	t.Helper()
+	srv := d.server(t)
 	out, err := captureStdout(t, func() error {
 		return execCmd(t, deploymentsCmd(newTestDeps(srv)), "get", "web", "--project", "app")
 	})

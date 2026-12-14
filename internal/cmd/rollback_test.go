@@ -139,6 +139,14 @@ func newRevisionServer(t *testing.T, s *revisionServer) *httptest.Server {
 
 func runRevisions(t *testing.T, srv *httptest.Server, stdin string, args ...string) error {
 	t.Helper()
+	_, err := runRevisionsStderr(t, srv, stdin, args...)
+	return err
+}
+
+// runRevisionsStderr is runRevisions that also returns what the command wrote to
+// its stderr (the prompt and "Aborted." go there).
+func runRevisionsStderr(t *testing.T, srv *httptest.Server, stdin string, args ...string) (string, error) {
+	t.Helper()
 	deps := newTestDeps(srv)
 	cmd := deploymentsRollbackCmd(deps)
 	if len(args) > 0 && args[0] == "revisions" {
@@ -147,8 +155,11 @@ func runRevisions(t *testing.T, srv *httptest.Server, stdin string, args ...stri
 	}
 	cmd.SetArgs(args)
 	cmd.SetIn(strings.NewReader(stdin))
+	var stderr syncBuffer
+	cmd.SetErr(&stderr)
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
-	return cmd.Execute()
+	err := cmd.Execute()
+	return stderr.String(), err
 }
 
 func rolledBack(calls []string) []string {
@@ -262,16 +273,25 @@ func TestRollback_ShowsTheTargetBeforeAskingAndWhatWasSubmittedAfter(t *testing.
 	srv := newRevisionServer(t, s)
 	defer srv.Close()
 
-	// Declined: the target was shown, nothing was sent.
-	out, err := captureStdout(t, func() error { return runRevisions(t, srv, "n\n", "web", "--project", "app") })
+	// Declined: the target was shown, nothing was sent. The question and the
+	// refusal are on stderr, the target on stdout.
+	setTTY(t, true)
+	var stderr string
+	out, err := captureStdout(t, func() (err error) {
+		stderr, err = runRevisionsStderr(t, srv, "n\n", "web", "--project", "app")
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"01a1d9e6-cccc-7000-8000-00000000e5d4", "proj:1", "2 CPU, 512 MB, 2 replica(s)", "80, http /index.html",
-		"Live now:    01a1d9e6-aaaa-7000-8000-00000000a1b2", "Redeploy it? [y/N]", "Aborted."} {
+		"Live now:    01a1d9e6-aaaa-7000-8000-00000000a1b2"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("before the question the output lacks %q:\n%s", want, out)
 		}
+	}
+	if !strings.Contains(stderr, "Redeploy it? [y/N]") || !strings.Contains(stderr, "Aborted.") || strings.Contains(out, "Redeploy it?") || strings.Contains(out, "Aborted.") {
+		t.Errorf("the question and Aborted. belong on stderr only:\nstdout:\n%s\nstderr:\n%s", out, stderr)
 	}
 	if len(rolledBack(s.calls)) != 0 {
 		t.Fatal("declined, yet sent")
@@ -348,6 +368,7 @@ func TestRollback_ByIDEnd(t *testing.T) {
 }
 
 func TestRollback_AskingFirstAndDecliningSendsNothing(t *testing.T) {
+	setTTY(t, true)
 	s := &revisionServer{extra: liveInfo("01a1d9e6-cccc-7000-8000-00000000e5d4", "")}
 	srv := newRevisionServer(t, s)
 	defer srv.Close()
@@ -360,6 +381,7 @@ func TestRollback_AskingFirstAndDecliningSendsNothing(t *testing.T) {
 }
 
 func TestRollback_AskingFirstAndConfirmingSendsIt(t *testing.T) {
+	setTTY(t, true)
 	s := &revisionServer{extra: liveInfo("01a1d9e6-cccc-7000-8000-00000000e5d4", "")}
 	srv := newRevisionServer(t, s)
 	defer srv.Close()

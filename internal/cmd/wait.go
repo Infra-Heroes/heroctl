@@ -86,7 +86,10 @@ func parseWaitTimeout(d time.Duration) error {
 //
 // ctx is the user's: when it is cancelled (Ctrl-C) the wait stops and says how to
 // pick it up again; the deployment itself carries on on the platform.
-func waitForReady(ctx context.Context, deps *Deps, out io.Writer, t waitTarget, timeout time.Duration) error {
+//
+// Besides the error it reports how the wait ended and the last status it read, for
+// the JSON result.
+func waitForReady(ctx context.Context, deps *Deps, out io.Writer, t waitTarget, timeout time.Duration) (waitEnd, error) {
 	start := time.Now()
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -119,16 +122,16 @@ func waitForReady(ctx context.Context, deps *Deps, out io.Writer, t waitTarget, 
 				say("still %s", readinessLine(st))
 			}
 			if st.Ready {
-				return nil
+				return waitEnd{Outcome: outcomeReady, Last: last}, nil
 			}
 			if st.Terminal || isTerminalReadiness(st.Readiness) {
-				return t.failure(st)
+				return waitEnd{Outcome: outcomeNotReady, Last: last}, t.failure(st)
 			}
 		case wctx.Err() != nil:
 			// The request was cut by the deadline or by Ctrl-C; handled below.
 		default:
 			if fatal := t.fatalStatusError(err); fatal != nil {
-				return fatal
+				return waitEnd{Last: last}, fatal
 			}
 			// The platform could not answer; say so once per kind of trouble.
 			lastErr = err
@@ -140,10 +143,19 @@ func waitForReady(ctx context.Context, deps *Deps, out io.Writer, t waitTarget, 
 
 		select {
 		case <-wctx.Done():
-			return t.stopped(ctx, timeout, last, lastErr)
+			return waitEnd{Outcome: stoppedOutcome(ctx), Last: last}, t.stopped(ctx, timeout, last, lastErr)
 		case <-time.After(waitPollInterval):
 		}
 	}
+}
+
+// stoppedOutcome is how a wait that was cut short ended: the user's context is
+// cancelled when it was interrupted, otherwise the timeout ran out.
+func stoppedOutcome(ctx context.Context) string {
+	if ctx.Err() != nil {
+		return outcomeInterrupted
+	}
+	return outcomeTimeout
 }
 
 // stopped words the end of a wait that ran out of time or was interrupted. In
