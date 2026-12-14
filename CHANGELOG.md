@@ -3,6 +3,45 @@
 Merged pull requests, grouped by week and kind. Written once a week by the changelog job
 (repository ci-images); edit by hand only to add what a title does not say.
 
+## 2026-W50 (2026-12-07 to 2026-12-13)
+
+### Features
+
+- tui: Umstieg auf bubbletea v2 und lipgloss v2 ([#119](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/119))
+- mcp: Schreib-Tools wie im gehosteten Server ([#124](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/124))
+- mcp: Instructions nennen Einladungscode und wie man ihn anfragt ([#128](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/128))
+- Ereignisse und Audit-Log zeigen die E-Mail statt der Sign-in-ID ([#130](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/130))
+- Guthaben zeigt Kosten pro Stunde und Reichweite ([#131](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/131))
+- Heroctl agents unblock fuer Connector-Agenten ([#132](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/132))
+- deploy: Auf genau dieses Deployment warten, deployments wait ([#136](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/136))
+- maintenance: Warnung vor Wartungsfenstern ([#138](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/138))
+
+### Fixes
+
+- deps: X/cellbuf v0.0.15, main wieder gruen ([#118](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/118))
+- mcp: Required nie null, prompts/resources leer ([#123](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/123))
+- mcp: Keine Anweisungen an das Modell in Beschreibungen ([#126](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/126))
+- mcp: Reset_sandbox nennt, dass die Sandbox gestoppt sein muss ([#127](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/127))
+- mcp: List_deployments zeigt je App nur den aktuellen Stand ([#129](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/129))
+- init: Go-Starter auf alpine statt distroless ([#139](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/139))
+
+### Refactoring
+
+- mcp: Heroctl nur noch lokal, kein --listen ([#122](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/122))
+
+### CI and build
+
+- Ci-go-Image immer frisch ziehen ([#135](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/135))
+
+### Dependencies
+
+- Update all non-major dependencies ([#115](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/115))
+- Update all non-major dependencies ([#120](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/120))
+- Update all non-major dependencies ([#125](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/125))
+- Update all non-major dependencies ([#133](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/133))
+- Update module github.com/bits-and-blooms/bitset to v1.30.0 ([#134](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/134))
+- Update module github.com/mattn/go-runewidth to v0.0.33 ([#137](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/137))
+
 ## 2026-W49 (2026-11-30 to 2026-12-06)
 
 ### Breaking changes
