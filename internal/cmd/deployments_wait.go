@@ -38,6 +38,23 @@ after the first wait was interrupted.
 The ID is looked up in the given project only. One from another project, or one
 that does not exist, is reported as not found.
 
+With --json the result is one object, written when the wait ran (ready or not):
+
+  deployment_id, app_name, project, project_id
+  status           the deployment's recorded status, last known
+  readiness        the platform's word (starting, ready, unhealthy, failed,
+                   superseded, stopped, staged, discarded); null if never read
+  ready, terminal  booleans from the last status read
+  vm, reason, check, failure, superseded_by   as the platform reported them, else null
+  outcome          ready (exit 0), not_ready, timeout, interrupted (exit 1);
+                   unknown if the platform stopped reporting the deployment
+  resume_command   this command again
+  error            only on failure
+
+A deployment that is not found, or that may not be read, is an error without a result.
+
+` + jsonFailureHelp + `
+
   heroctl deployments wait 0196c3e2-7b1f-7d3a-9c1e-2f4a5b6c7d8e --project p --timeout 10m`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -54,18 +71,34 @@ that does not exist, is reported as not found.
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	cmd.Flags().DurationVar(&timeout, "timeout", defaultWaitTimeout, "How long to wait, e.g. 10m; the deployment continues on the platform after that")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func runWait(ctx context.Context, deps *Deps, cmd *cobra.Command, t waitTarget, timeout time.Duration) error {
 	// Ctrl-C ends the wait only; the deployment is not ours to stop.
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	out := cmd.OutOrStdout()
+	out := progressOut(cmd)
 	_, _ = fmt.Fprintf(out, "Waiting for deployment %s in project %q (up to %s).\n", t.ID, t.Project, timeout)
-	if err := waitForReady(ctx, deps, out, t, timeout); err != nil {
+	end, err := waitForReady(ctx, deps, out, t, timeout)
+	if err != nil {
+		// A deployment that cannot be found or read has no result to report; the
+		// end of a wait that ran has.
+		if jsonMode(cmd) && (end.Outcome != "" || end.Last != nil) {
+			if werr := writeJSON(cmd, waitResultOf(t, end, err)); werr != nil {
+				return werr
+			}
+		}
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "Deployment %s is ready.\n", t.ID)
+	if jsonMode(cmd) {
+		return writeJSON(cmd, waitResultOf(t, end, nil))
+	}
 	return nil
+}
+
+// waitResultOf is the JSON result of `deployments wait`: the common wait fields.
+func waitResultOf(t waitTarget, end waitEnd, err error) waitFields {
+	return newWaitFields(t, "", "", end, err)
 }

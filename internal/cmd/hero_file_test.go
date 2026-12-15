@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -119,7 +120,7 @@ func TestDeployRejectsAnInvalidConfigBeforeBuildOrRequest(t *testing.T) {
 	defer srv.Close()
 	orig := runEngine
 	defer func() { runEngine = orig }()
-	runEngine = func(context.Context, string, string, ...string) error {
+	runEngine = func(context.Context, io.Writer, string, string, ...string) error {
 		engineCalls.Add(1)
 		return nil
 	}

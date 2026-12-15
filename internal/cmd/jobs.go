@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"sort"
 	"text/tabwriter"
 	"time"
@@ -71,7 +72,7 @@ func jobRequest(cfg *toml.HeroConfig, j toml.JobConfig, image string) client.Cre
 // deployJobs creates or updates the deployment of every [[jobs]] entry and removes
 // the ones that used to be in hero.toml and no longer are. It runs after the app
 // itself is up: a job of an app that did not start is not worth scheduling.
-func deployJobs(ctx context.Context, deps *Deps, project *client.Project, cfg *toml.HeroConfig, image string) error {
+func deployJobs(ctx context.Context, out io.Writer, deps *Deps, project *client.Project, cfg *toml.HeroConfig, image string) error {
 	if len(cfg.Jobs) == 0 && !hasJobsFor(ctx, deps, project.ID, cfg.App.Name) {
 		return nil
 	}
@@ -81,11 +82,11 @@ func deployJobs(ctx context.Context, deps *Deps, project *client.Project, cfg *t
 		if _, err := deps.Client.CreateDeployment(ctx, project.ID, jobRequest(cfg, j, image)); err != nil {
 			return fmt.Errorf("job %q: %w", j.Name, err)
 		}
-		fmt.Printf("Job %s scheduled: %s", j.Name, j.Schedule)
+		_, _ = fmt.Fprintf(out, "Job %s scheduled: %s", j.Name, j.Schedule)
 		if j.Timezone != "" {
-			fmt.Printf(" (%s)", j.Timezone)
+			_, _ = fmt.Fprintf(out, " (%s)", j.Timezone)
 		}
-		fmt.Println()
+		_, _ = fmt.Fprintln(out)
 	}
 	all, err := deps.Client.ListDeployments(ctx, project.ID)
 	if err != nil {
@@ -98,7 +99,7 @@ func deployJobs(ctx context.Context, deps *Deps, project *client.Project, cfg *t
 		if err := deps.Client.DeleteDeployment(ctx, project.ID, d.AppName); err != nil {
 			return fmt.Errorf("remove job %s: %w", d.Labels[labelJobName], err)
 		}
-		fmt.Printf("Job %s is not in hero.toml any more: removed.\n", d.Labels[labelJobName])
+		_, _ = fmt.Fprintf(out, "Job %s is not in hero.toml any more: removed.\n", d.Labels[labelJobName])
 	}
 	return nil
 }

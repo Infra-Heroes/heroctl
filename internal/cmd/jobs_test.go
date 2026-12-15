@@ -113,7 +113,7 @@ func TestDeployJobs_CreatesEveryJobAndRemovesTheOnesThatLeftHeroToml(t *testing.
 	})
 	defer srv.Close()
 	deps := newTestDeps(srv)
-	if err := deployJobs(t.Context(), deps, &client.Project{ID: "proj-1", Name: "app"}, parseTOML(t, jobsTOML), "img:1"); err != nil {
+	if err := deployJobs(t.Context(), io.Discard, deps, &client.Project{ID: "proj-1", Name: "app"}, parseTOML(t, jobsTOML), "img:1"); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.created) != 2 || s.created[0].AppName != "shop-cleanup" || s.created[1].AppName != "shop-report" {
@@ -129,7 +129,7 @@ func TestDeployJobs_AnAppWithoutJobsMakesNoCallsThatChangeAnything(t *testing.T)
 	srv := newJobsServer(t, s, []map[string]any{{"app_name": "shop"}})
 	defer srv.Close()
 	cfg := parseTOML(t, "[app]\nname = \"shop\"\n[deploy]\nhealth_path = \"/\"\n")
-	if err := deployJobs(t.Context(), newTestDeps(srv), &client.Project{ID: "proj-1"}, cfg, "img"); err != nil {
+	if err := deployJobs(t.Context(), io.Discard, newTestDeps(srv), &client.Project{ID: "proj-1"}, cfg, "img"); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.created)+len(s.deleted) != 0 {

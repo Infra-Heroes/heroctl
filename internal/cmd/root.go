@@ -59,6 +59,11 @@ func newRootCmd() *cobra.Command {
 			return runTUI(deps.Client, tuiOptions(cmd, &deps))
 		},
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			// First of all: a command that cannot answer in JSON must not run
+			// (nor ask for a login) when JSON was asked for.
+			if err := checkJSONSupported(cmd); err != nil {
+				return err
+			}
 			ws, err := activateWorkspace(cmd, workspaceFlag)
 			if err != nil {
 				return err
@@ -149,6 +154,8 @@ func newRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&approvalFlag, "approval", "", "Send this approval id with the request, after a person approved it (or set HERO_APPROVAL)")
 	root.PersistentFlags().StringVar(&orgFlag, "org", "", "Organisation to act in, by name or id, when you belong to several (or set HERO_ORG)")
 	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
+
+	addJSONFlag(root)
 
 	root.SetVersionTemplate("heroctl {{.Version}}\n")
 	return root

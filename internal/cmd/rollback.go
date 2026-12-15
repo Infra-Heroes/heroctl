@@ -41,6 +41,24 @@ The last line names the revision "rollback" without a revision would use: the
 newest one before the live revision that previously served production. When that
 cannot be told reliably, none is named and a revision has to be given.
 
+With --json the result is an object, not an array, because the list carries facts
+about the whole history:
+
+  app_name, project, total
+  live_revision_id, live_revision_reason
+  previous_live_revision_id, previous_live_revision_reason   (the default target of a
+                   rollback without a revision)
+  serving_deployment_id   null when not known, or when the platform is too old to say
+  revisions        [] when there are none, else one object per revision, newest first:
+                   revision_id, deployment_id, image, cpu, memory_mb, replicas,
+                   live (the revision marked *), created_by, created_at,
+                   runtime_captured, port, health_path, health_check_type,
+                   health_check_port (null where not captured)
+
+--limit applies as without --json.
+
+` + jsonFailureHelp + `
+
   heroctl deployments revisions my-app --project my-project
   heroctl deployments rollback my-app --project my-project              go back to the revision that served before
   heroctl deployments rollback my-app <revision> --project my-project   go back to a given one`,
@@ -55,8 +73,11 @@ cannot be told reliably, none is named and a revision has to be given.
 			if err != nil {
 				return fmt.Errorf("list revisions: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newRevisionsResult(got, args[0], projectName))
+			}
 			if len(got.Revisions) == 0 {
-				fmt.Printf("%s has no revisions yet.\n", args[0])
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s has no revisions yet.\n", args[0])
 				return nil
 			}
 			printRevisions(cmd.OutOrStdout(), got, args[0], projectName)
@@ -66,12 +87,72 @@ cannot be told reliably, none is named and a revision has to be given.
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().IntVar(&limit, "limit", 20, "How many revisions to show (newest first)")
-	return cmd
+	return markJSON(cmd)
+}
+
+// revisionsResult is the JSON result of `deployments revisions`. It is an object,
+// not an array, because the list carries facts about the whole history; the
+// revisions are under "revisions".
+type revisionsResult struct {
+	AppName string `json:"app_name"`
+	Project string `json:"project"`
+	// Total is how many revisions the app has; revisions holds the newest --limit.
+	Total int64 `json:"total"`
+	// LiveRevisionID is the revision that serves production now, null when the
+	// platform cannot tell (or is too old to say).
+	LiveRevisionID     *string `json:"live_revision_id"`
+	LiveRevisionReason *string `json:"live_revision_reason"`
+	// PreviousLiveRevisionID is the revision that served before the live one: the
+	// default target of a rollback without a revision.
+	PreviousLiveRevisionID     *string        `json:"previous_live_revision_id"`
+	PreviousLiveRevisionReason *string        `json:"previous_live_revision_reason"`
+	ServingDeploymentID        *string        `json:"serving_deployment_id"`
+	Revisions                  []revisionJSON `json:"revisions"`
+}
+
+// revisionJSON is one revision; a value the revision did not capture is null.
+type revisionJSON struct {
+	RevisionID   string  `json:"revision_id"`
+	DeploymentID *string `json:"deployment_id"`
+	Image        string  `json:"image"`
+	CPU          int32   `json:"cpu"`
+	MemoryMB     int32   `json:"memory_mb"`
+	Replicas     int32   `json:"replicas"`
+	// Live is the API's mark for the live revision (its "current").
+	Live            bool    `json:"live"`
+	CreatedBy       *string `json:"created_by"`
+	CreatedAt       *string `json:"created_at"`
+	RuntimeCaptured bool    `json:"runtime_captured"`
+	Port            *int32  `json:"port"`
+	HealthPath      *string `json:"health_path"`
+	HealthCheckType *string `json:"health_check_type"`
+	HealthCheckPort *int32  `json:"health_check_port"`
+}
+
+func newRevisionsResult(r *client.DeploymentRevisions, app, project string) revisionsResult {
+	res := revisionsResult{
+		AppName: app, Project: project, Total: r.Total,
+		LiveRevisionID:             r.LiveRevisionID,
+		LiveRevisionReason:         strOrNil(r.LiveRevisionReason),
+		PreviousLiveRevisionID:     r.PreviousLiveRevisionID,
+		PreviousLiveRevisionReason: strOrNil(r.PreviousLiveRevisionReason),
+		ServingDeploymentID:        strOrNil(r.ServingDeploymentID),
+		Revisions:                  make([]revisionJSON, 0, len(r.Revisions)),
+	}
+	for _, v := range r.Revisions {
+		res.Revisions = append(res.Revisions, revisionJSON{
+			RevisionID: v.ID, DeploymentID: v.DeploymentID, Image: v.Image, CPU: v.CPU, MemoryMB: v.MemoryMB, Replicas: v.Replicas,
+			Live: v.Current, CreatedBy: strOrNil(v.CreatedBy), CreatedAt: strOrNil(v.CreatedAt),
+			RuntimeCaptured: v.RuntimeCaptured, Port: v.Port, HealthPath: v.HealthPath,
+			HealthCheckType: v.HealthCheckType, HealthCheckPort: v.HealthCheckPort,
+		})
+	}
+	return res
 }
 
 func deploymentsRollbackCmd(deps *Deps) *cobra.Command {
 	var projectName string
-	var force bool
+	var yes, force bool
 	timeout := defaultWaitTimeout
 	cmd := &cobra.Command{
 		Use:   "rollback <app> [revision]",
@@ -87,28 +168,60 @@ rolled back by the platform, or a staged version, never served and is skipped.
 When the platform cannot tell reliably (a record is missing, or an older API does
 not say), rollback stops and asks for a revision.
 
-The target is shown before anything is sent. After it is submitted, the output names
-the revision you asked for and the new revision the rollback created (a rollback is
-a deploy of its own and appears in the history, so it can be undone the same way).
-Only the new revision is marked live. "Submitted" is not "ready": the command then
-waits, as "heroctl deploy" does, until the rolled-back deployment is ready (the new
-version passes its health check and receives traffic), over, or --timeout (default
-5m) has run out. Ready exits 0; a failure, a replacement by a newer deploy and a
-timeout exit non-zero. Ctrl-C and the timeout end only the wait: the rollback carries
-on in the platform, and the error names the exact command to pick the wait up again
+The target is shown before anything is sent, and then asked about: in a terminal
+anything but "y" or "yes" (including just Enter) aborts, exit status 0. Without a
+terminal, and with --json, nothing is asked and the command refuses, sending nothing,
+unless --yes is given.
+
+After it is submitted, the output names the revision you asked for and the new
+revision the rollback created (a rollback is a deploy of its own and appears in the
+history, so it can be undone the same way). Only the new revision is marked live.
+"Submitted" is not "ready": the command then waits, as "heroctl deploy" does, until
+the rolled-back deployment is ready (the new version passes its health check and
+receives traffic), over, or --timeout (default 5m) has run out. Ready exits 0; a
+failure, a replacement by a newer deploy and a timeout exit non-zero. Ctrl-C and the
+timeout end only the wait: the rollback carries on in the platform, and the error
+names the exact command to pick the wait up again
 (heroctl deployments wait <deployment-id> --project <project>).
 
 A revision recorded before the listen port and health check were captured has
 neither; the deployment keeps its current values for those and the output says so.
 A deployment with a volume is stopped and started again, which takes it offline for
-a short while.`,
+a short while.
+
+With --json (which needs --yes) the result is one object, written once the rollback
+was submitted:
+
+  deployment_id, app_name, project, project_id
+  requested_revision_id   the revision asked for
+  revision_id      the new revision the rollback created; null if not recorded or
+                   not reported by the platform
+  image            the image of the rolled-back deployment
+  applied          {port, health_path, health_check_type, health_check_port} or null
+  not_restored     the settings the old revision did not capture ([] when none)
+  warning          string or null
+  status, readiness, ready, terminal, vm, reason, check, failure, superseded_by
+                   as for "heroctl deployments wait": the last status read
+  outcome          ready (exit 0), not_ready, timeout, interrupted (exit 1);
+                   submitted when there was nothing to wait for (exit 0)
+  resume_command   heroctl deployments wait <deployment-id> --project <project>
+  error            only on failure
+
+The target and the "submitted" lines go to stderr. A failure before the submission
+(no such revision, nothing confirmed, the API refused it) has no result.
+
+` + jsonFailureHelp + `
+
+Example:
+
+  heroctl deployments rollback my-app <revision-id> --project my-project --yes --json`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := parseWaitTimeout(timeout); err != nil {
 				return err
 			}
 			ctx := cmd.Context()
-			out := cmd.OutOrStdout()
+			out := progressOut(cmd)
 			app := args[0]
 			project, err := resolveProject(ctx, deps, projectName)
 			if err != nil {
@@ -131,9 +244,11 @@ a short while.`,
 			}
 
 			printRollbackTarget(out, app, rev, got)
-			if !force && !confirm(cmd.InOrStdin(), "Redeploy it?") {
-				_, _ = fmt.Fprintln(out, "Aborted.")
-				return nil
+			noTerminal := fmt.Errorf("rolling back %q in project %q to revision %s needs confirmation and there is no terminal to ask on; to roll back, run: heroctl deployments rollback %s %s --project %s --yes",
+				app, projectName, rev.ID, app, rev.ID, projectName)
+			ok, err := confirmDestructiveWith(cmd, yes || force, "Redeploy it?", noTerminal)
+			if err != nil || !ok {
+				return err
 			}
 
 			res, err := deps.Client.RollbackDeployment(ctx, project.ID, app, rev.ID)
@@ -141,14 +256,24 @@ a short while.`,
 				return fmt.Errorf("rollback: %w", err)
 			}
 			printRollbackSubmitted(out, res, rev, app, projectName)
-			return waitForRollback(ctx, deps, out, res, rev, project.ID, app, projectName, timeout)
+			target := waitTarget{ID: res.ID, ProjectID: project.ID, Project: projectName, App: app}
+			end, err := waitForRollback(ctx, deps, out, res, rev, target, timeout)
+			if jsonMode(cmd) {
+				if werr := writeJSON(cmd, newRollbackResult(target, res, rev, end, err)); werr != nil && err == nil {
+					return werr
+				}
+			}
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	cmd.Flags().BoolVar(&force, "force", false, "Do not ask for confirmation")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation (needed without a terminal and with --json)")
+	// The old name of --yes, kept so that existing scripts go on working.
+	cmd.Flags().BoolVar(&force, "force", false, "Same as --yes")
+	_ = cmd.Flags().MarkHidden("force")
 	cmd.Flags().DurationVar(&timeout, "timeout", defaultWaitTimeout, "How long to wait for the rolled-back deployment to become ready, e.g. 10m; it continues on the platform after that (resume with: heroctl deployments wait)")
-	return cmd
+	return markJSON(cmd)
 }
 
 // defaultRevision is the revision a rollback without a name goes to: the one the

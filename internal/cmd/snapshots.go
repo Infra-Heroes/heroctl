@@ -34,7 +34,12 @@ func findVolume(ctx context.Context, deps *Deps, projectName, name string) (*cli
 
 // confirm asks a yes/no question. Anything but y or yes is a no.
 func confirm(in io.Reader, prompt string) bool {
-	fmt.Print(prompt + " [y/N] ")
+	return confirmTo(in, os.Stdout, prompt)
+}
+
+// confirmTo is confirm with the prompt written to w.
+func confirmTo(in io.Reader, w io.Writer, prompt string) bool {
+	_, _ = fmt.Fprint(w, prompt+" [y/N] ")
 	scanner := bufio.NewScanner(in)
 	scanner.Scan()
 	answer := strings.TrimSpace(strings.ToLower(scanner.Text()))

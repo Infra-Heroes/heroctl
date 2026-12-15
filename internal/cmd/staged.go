@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 )
@@ -9,14 +10,14 @@ import (
 // Blue/green: "heroctl deploy --stage" starts the new version beside production;
 // these commands look at it and decide.
 
-func printStaged(app, project, nextURL string) {
-	fmt.Printf("Staged %q beside production. Production is unchanged.\n", app)
+func printStaged(w io.Writer, app, project, nextURL string) {
+	_, _ = fmt.Fprintf(w, "Staged %q beside production. Production is unchanged.\n", app)
 	if nextURL != "" {
-		fmt.Printf("Try it:    %s\n", nextURL)
+		_, _ = fmt.Fprintf(w, "Try it:    %s\n", nextURL)
 	}
-	fmt.Printf("Go live:   heroctl deployments promote %s --project %s\n", app, project)
-	fmt.Printf("Throw away: heroctl deployments discard %s --project %s\n", app, project)
-	fmt.Println("It shares production's database and secrets; undecided after 24 h, it is discarded.")
+	_, _ = fmt.Fprintf(w, "Go live:   heroctl deployments promote %s --project %s\n", app, project)
+	_, _ = fmt.Fprintf(w, "Throw away: heroctl deployments discard %s --project %s\n", app, project)
+	_, _ = fmt.Fprintln(w, "It shares production's database and secrets; undecided after 24 h, it is discarded.")
 }
 
 func deploymentsStagedCmd(deps *Deps) *cobra.Command {

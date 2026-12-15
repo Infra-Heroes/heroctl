@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -80,6 +81,24 @@ The live revision is the newest revision recorded for the serving deployment. If
 the platform has none (the record is missing), it says "unknown" and why; rollback
 to a named revision still works.
 
+With --json the result is one object about that deployment:
+
+  app_name, project, deployment_id, status
+  serving          true, false (nothing serves; the latest attempt is described) or
+                   null (the API does not say)
+  live_revision_id, live_revision_reason   null when not known
+  vm, readiness, ready, terminal, reason, check, failure
+                   what the platform reports for the deployment by its ID; null when
+                   it cannot be read, then readiness_error says why and healthy is
+                   the app's health flag (or null)
+  url, hostname, service_scope, image, cpu, memory_mb, port, replicas, min_replicas,
+  max_replicas, health_path, health_check_type, labels ({} when none), created_at
+  logs_command     the command that shows the app's output
+  latest_attempt   {deployment_id, status, image, created_at, readiness} or null
+  staged           {deployment_id, status, image, created_at, next_url} or null
+
+` + jsonFailureHelp + `
+
   heroctl deployments get my-app --project my-project`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -91,13 +110,17 @@ to a named revision still works.
 			if err != nil {
 				return fmt.Errorf("get deployment: %w", err)
 			}
-			printDeploymentDetail(cmd, deps, project.ID, getProject, d)
+			v := gatherDeploymentDetail(cmd.Context(), deps, project.ID, getProject, d)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newGetResult(v, getProject))
+			}
+			printDeploymentDetail(cmd.OutOrStdout(), getProject, v)
 			return nil
 		},
 	}
 	get.Flags().StringVar(&getProject, "project", "", "Project name (required)")
 	_ = get.MarkFlagRequired("project")
-	return get
+	return markJSON(get)
 }
 
 // subjectOf is the deployment `get` describes: the one that serves; when nothing
@@ -124,9 +147,36 @@ func subjectOf(d *client.DeploymentDetail) (subject client.Deployment, label str
 	return subject, "latest attempt"
 }
 
-func printDeploymentDetail(cmd *cobra.Command, deps *Deps, projectID, projectName string, d *client.DeploymentDetail) {
-	out := cmd.OutOrStdout()
+// deploymentDetailView is what `deployments get` reports, gathered once for the
+// text and the JSON output.
+type deploymentDetailView struct {
+	detail *client.DeploymentDetail
+	// subject is the deployment described (subjectOf); label says which one it is.
+	subject client.Deployment
+	label   string
+	// readiness is the readiness of the subject.
+	readiness readinessView
+	// attemptReadiness is the status of the newer attempt shown next to a serving
+	// deployment; nil when there is none or it could not be read.
+	attemptReadiness *client.DeploymentReadiness
+}
+
+func gatherDeploymentDetail(ctx context.Context, deps *Deps, projectID, projectName string, d *client.DeploymentDetail) deploymentDetailView {
 	subject, label := subjectOf(d)
+	v := deploymentDetailView{detail: d, subject: subject, label: label}
+	v.readiness = readinessOf(ctx, deps, projectID, projectName, &v.subject)
+	// A newer attempt only matters next to a serving deployment; without one it
+	// is the deployment described.
+	if a := d.LatestAttempt; a != nil && label == "serving" {
+		if st, err := deps.Client.GetDeploymentReadiness(ctx, projectID, a.ID); err == nil {
+			v.attemptReadiness = st
+		}
+	}
+	return v
+}
+
+func printDeploymentDetail(out io.Writer, projectName string, v deploymentDetailView) {
+	d, subject, label := v.detail, v.subject, v.label
 	scope := scopeOf(subject)
 
 	_, _ = fmt.Fprintf(out, "App:       %s\n", subject.AppName)
@@ -144,7 +194,7 @@ func printDeploymentDetail(cmd *cobra.Command, deps *Deps, projectID, projectNam
 	}
 	_, _ = fmt.Fprintf(out, "ID:        %s\n", subject.ID)
 	_, _ = fmt.Fprintf(out, "Status:    %s\n", subject.Status)
-	printReadiness(out, readinessOf(cmd.Context(), deps, projectID, projectName, &subject))
+	printReadiness(out, v.readiness)
 	_, _ = fmt.Fprintf(out, "Replicas:  %d (min: %d, max: %d)\n", subject.Replicas, subject.MinReplicas, subject.MaxReplicas)
 	_, _ = fmt.Fprintf(out, "Scope:     %s\n", scope)
 	_, _ = fmt.Fprintf(out, "Hostname:  %s\n", subject.Hostname)
@@ -167,7 +217,7 @@ func printDeploymentDetail(cmd *cobra.Command, deps *Deps, projectID, projectNam
 		_, _ = fmt.Fprintf(out, "\nNewer attempt (not serving): deployment %s, status %s\n", a.ID, a.Status)
 		_, _ = fmt.Fprintf(out, "  Image:     %s\n", a.Image)
 		_, _ = fmt.Fprintf(out, "  Created:   %s\n", a.CreatedAt)
-		if st, err := deps.Client.GetDeploymentReadiness(cmd.Context(), projectID, a.ID); err == nil {
+		if st := v.attemptReadiness; st != nil {
 			line := "  Readiness: " + st.Readiness
 			if detail := readinessDetail(st); detail != "" {
 				line += " (" + detail + ")"

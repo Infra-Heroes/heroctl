@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -16,14 +17,15 @@ import (
 
 var lookPathFunc = exec.LookPath
 
-// runEngine runs the container engine with args, feeding stdin when non-empty.
+// runEngine runs the container engine with args, feeding stdin when non-empty. The
+// engine's stdout goes to out: stdout normally, stderr with --json.
 // A variable so tests can record the calls instead of running docker.
-var runEngine = func(ctx context.Context, engine, stdin string, args ...string) error {
+var runEngine = func(ctx context.Context, out io.Writer, engine, stdin string, args ...string) error {
 	c := exec.CommandContext(ctx, engine, args...) // #nosec G204 G702 -- the container engine the user chose, arguments as argv, no shell
 	if stdin != "" {
 		c.Stdin = strings.NewReader(stdin)
 	}
-	c.Stdout = os.Stdout
+	c.Stdout = out
 	c.Stderr = os.Stderr
 	return c.Run()
 }
@@ -34,16 +36,16 @@ var runEngine = func(ctx context.Context, engine, stdin string, args ...string) 
 // Logging in before the build meant a slow, uncached build (seen at ~8 min on
 // a loaded CI host) pushed with an expired token and failed with
 // "authentication required" after everything else had succeeded.
-func buildLoginPush(ctx context.Context, engine, image string, login func() error) error {
-	fmt.Printf("Building %s...\n", image)
-	if err := runEngine(ctx, engine, "", "build", "--platform", "linux/amd64", "-t", image, "."); err != nil {
+func buildLoginPush(ctx context.Context, out io.Writer, engine, image string, login func() error) error {
+	_, _ = fmt.Fprintf(out, "Building %s...\n", image)
+	if err := runEngine(ctx, out, engine, "", "build", "--platform", "linux/amd64", "-t", image, "."); err != nil {
 		return fmt.Errorf("docker build: %w", err)
 	}
 	if err := login(); err != nil {
 		return err
 	}
-	fmt.Printf("Pushing %s...\n", image)
-	if err := runEngine(ctx, engine, "", "push", image); err != nil {
+	_, _ = fmt.Fprintf(out, "Pushing %s...\n", image)
+	if err := runEngine(ctx, out, engine, "", "push", image); err != nil {
 		return fmt.Errorf("docker push: %w", err)
 	}
 	return nil
@@ -94,6 +96,35 @@ up again, without deploying anything, with:
 
   heroctl deployments wait <deployment-id> --project p
 
+A hero.toml with volumes stops the running version first, which takes the app offline
+for a short while, so deploy asks first. Without a terminal, and with --json, it does
+not ask: it stops before anything is built or submitted unless --yes is given.
+
+With --json the result is one object, written once the deployment was submitted:
+
+  deployment_id, app_name, project, project_id
+  image            the full image reference deployed
+  url              https://<hostname>; null for a private app
+  submitted        true; staged is true with --stage
+  status           the deployment's recorded status, last known
+  readiness        the platform's word (starting, ready, unhealthy, failed,
+                   superseded, stopped, staged, discarded); null if never read
+  ready, terminal  booleans from the last status read
+  vm, reason, check, failure, superseded_by   as the platform reported them, else null
+  outcome          ready (exit 0), not_ready, timeout, interrupted (exit 1);
+                   submitted with --stage (exit 0); unknown if the platform stopped
+                   reporting the deployment
+  resume_command   heroctl deployments wait <deployment-id> --project p
+  next_url         with --stage, where the waiting version answers; else null
+  worker           whether the app is a worker
+  error            only on failure
+
+The build, push and wait output goes to stderr, and the resume command is printed
+there as soon as the deployment ID is known. A failure before the submission (hero.toml
+invalid, project not found, the API refused the deployment) has no result.
+
+` + jsonFailureHelp + `
+
 With --preview the app is deployed under another name, <app>-<name>, next to the
 real one: for the duration of a pull request. See "heroctl preview --help".
 
@@ -109,10 +140,10 @@ real one: for the duration of a pull request. See "heroctl preview --help".
 	cmd.Flags().StringVar(&ttl, "ttl", "", "With --preview: stop the preview after this long, e.g. 72h or 7d (it keeps its data until deleted)")
 	cmd.Flags().StringVar(&preview, "preview", "", "Deploy as a preview named <app>-<name> (for example pr-12): no custom domains or volumes, own databases, scale to zero")
 	cmd.Flags().StringVar(&imageRef, "image", "", "Deploy this existing image instead of building one (no Docker needed)")
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompt (for CI/non-interactive use)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (a hero.toml with volumes asks first; needed without a terminal and with --json)")
 	_ = cmd.MarkFlagRequired("project")
 
-	return cmd
+	return markJSON(cmd)
 }
 
 // deploymentError turns a CreateDeployment failure into a message that names

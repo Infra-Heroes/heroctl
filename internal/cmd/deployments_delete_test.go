@@ -49,8 +49,9 @@ func deletes(calls []sandboxCall) []sandboxCall {
 }
 
 // runDeploymentsDelete runs "deployments delete" with the given stdin and returns what it
-// wrote to its output and to the process's stdout (where the confirm prompt goes).
-func runDeploymentsDelete(t *testing.T, srv *httptest.Server, stdin string, args ...string) (out, stdout string, err error) {
+// wrote to its stdout and to its stderr (where the confirm prompt and "Aborted." go). The
+// process's own stdout must stay empty.
+func runDeploymentsDelete(t *testing.T, srv *httptest.Server, stdin string, args ...string) (out, stderr string, err error) {
 	t.Helper()
 	r, w, perr := os.Pipe()
 	if perr != nil {
@@ -62,19 +63,21 @@ func runDeploymentsDelete(t *testing.T, srv *httptest.Server, stdin string, args
 	go func() { b, _ := io.ReadAll(r); done <- string(b) }()
 
 	c := deploymentsCmd(newTestDeps(srv))
-	var buf syncBuffer
+	var outBuf, errBuf syncBuffer
 	c.SetIn(strings.NewReader(stdin))
-	c.SetOut(&buf)
-	c.SetErr(&buf)
+	c.SetOut(&outBuf)
+	c.SetErr(&errBuf)
 	c.SilenceUsage, c.SilenceErrors = true, true
 	c.SetArgs(append([]string{"delete"}, args...))
 	err = c.ExecuteContext(context.Background())
 
 	os.Stdout = oldStdout
 	_ = w.Close()
-	stdout = <-done
+	if procStdout := <-done; procStdout != "" {
+		t.Errorf("the process's stdout is not for prompts, got %q", procStdout)
+	}
 	_ = r.Close()
-	return buf.String(), stdout, err
+	return outBuf.String(), errBuf.String(), err
 }
 
 func TestDeploymentsDelete_TerminalAnswers(t *testing.T) {
@@ -95,7 +98,7 @@ func TestDeploymentsDelete_TerminalAnswers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			setTTY(t, true)
 			srv, calls := deleteAPI(t)
-			out, _, err := runDeploymentsDelete(t, srv, tc.stdin, "web", "--project", "shop")
+			out, stderr, err := runDeploymentsDelete(t, srv, tc.stdin, "web", "--project", "shop")
 			if err != nil {
 				t.Fatalf("err = %v", err)
 			}
@@ -112,8 +115,8 @@ func TestDeploymentsDelete_TerminalAnswers(t *testing.T) {
 			if len(d) != 0 {
 				t.Fatalf("deletes = %+v, want none", d)
 			}
-			if !strings.Contains(out, "Aborted") {
-				t.Errorf("out = %q, want Aborted", out)
+			if !strings.Contains(stderr, "Aborted") || strings.Contains(out, "Aborted") {
+				t.Errorf("stdout = %q, stderr = %q, want Aborted on stderr only", out, stderr)
 			}
 		})
 	}
@@ -122,7 +125,7 @@ func TestDeploymentsDelete_TerminalAnswers(t *testing.T) {
 func TestDeploymentsDelete_PromptNamesAppProjectAndEffect(t *testing.T) {
 	setTTY(t, true)
 	srv, _ := deleteAPI(t)
-	_, prompt, err := runDeploymentsDelete(t, srv, "n\n", "web", "--project", "shop")
+	out, prompt, err := runDeploymentsDelete(t, srv, "n\n", "web", "--project", "shop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +133,9 @@ func TestDeploymentsDelete_PromptNamesAppProjectAndEffect(t *testing.T) {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt %q lacks %q", prompt, want)
 		}
+	}
+	if out != "" {
+		t.Errorf("the prompt belongs on stderr, stdout has %q", out)
 	}
 }
 
@@ -169,7 +175,7 @@ func TestDeploymentsDelete_YesDeletesWithoutAskingOrReadingStdin(t *testing.T) {
 			t.Fatalf("tty=%v deletes = %+v, want one to %s", tty, d, deleteURL)
 		}
 		if prompt != "" || strings.Contains(out, "Aborted") {
-			t.Errorf("tty=%v asked anyway: stdout %q out %q", tty, prompt, out)
+			t.Errorf("tty=%v asked anyway: stderr %q out %q", tty, prompt, out)
 		}
 	}
 }

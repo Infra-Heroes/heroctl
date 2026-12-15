@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -34,6 +33,8 @@ type deployOptions struct {
 // healthy.
 func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	ctx := cmd.Context()
+	// With --json everything a person reads goes to stderr; stdout is the result.
+	out := progressOut(cmd)
 	// Before anything is built or submitted: a wait that cannot be met is not
 	// worth a deployment.
 	if err := parseWaitTimeout(o.timeout); err != nil {
@@ -42,6 +43,13 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	heroCfg, netRules, err := loadDeployConfig(cmd.ErrOrStderr(), o)
 	if err != nil {
 		return err
+	}
+	// A deploy with volumes stops the running version first and needs a yes. If
+	// nobody can be asked, say so now, before anything is built or submitted.
+	if len(heroCfg.Volumes) > 0 {
+		if err := confirmRefusal(cmd, o.yes, volumesNoTerminal(o.projectName)); err != nil {
+			return err
+		}
 	}
 
 	// 2. Get org (needed for image namespace).
@@ -61,19 +69,19 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 		return err
 	}
 
-	image, err := deployImage(ctx, deps, o.imageRef, org.Name, project.Name)
+	image, err := deployImage(ctx, out, deps, o.imageRef, org.Name, project.Name)
 	if err != nil {
 		return err
 	}
-	if err := provisionDatabases(ctx, deps, project.ID, heroCfg); err != nil {
+	if err := provisionDatabases(ctx, out, deps, project.ID, heroCfg); err != nil {
 		return err
 	}
-	volumeAttachments, err := resolveVolumes(ctx, deps, project.ID, heroCfg, o.projectName)
+	volumeAttachments, err := resolveVolumes(ctx, out, deps, project.ID, heroCfg, o.projectName)
 	if err != nil {
 		return err
 	}
-	if !confirmVolumes(volumeAttachments, o.yes) {
-		return nil
+	if ok, err := confirmVolumes(cmd, volumeAttachments, o); err != nil || !ok {
+		return err
 	}
 
 	// 10. Create deployment.
@@ -85,7 +93,7 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	if healthCheckType == "" {
 		healthCheckType = "http"
 	}
-	fmt.Printf("Deploying to project %q (ID: %s)...\n", project.Name, project.ID)
+	_, _ = fmt.Fprintf(out, "Deploying to project %q (ID: %s)...\n", project.Name, project.ID)
 	deployment, err := deps.Client.CreateDeployment(ctx, project.ID, client.CreateDeploymentRequest{
 		AppName:         heroCfg.App.Name,
 		Image:           image,
@@ -109,11 +117,15 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 		return deploymentError(err, o.projectName)
 	}
 	if o.stage {
-		printStaged(heroCfg.App.Name, o.projectName, deployment.NextURL)
+		printStaged(out, heroCfg.App.Name, o.projectName, deployment.NextURL)
+		if jsonMode(cmd) {
+			target := waitTarget{ID: deployment.ID, ProjectID: project.ID, Project: o.projectName, App: heroCfg.App.Name}
+			return writeJSON(cmd, newDeployResult(target, deployment, heroCfg, image, o, outcomeSubmitted, waitEnd{}, nil))
+		}
 		return nil
 	}
 
-	return waitHealthy(ctx, cmd.OutOrStdout(), deps, project, heroCfg, deployment, image, o)
+	return waitHealthy(cmd, deps, project, heroCfg, deployment, image, o)
 }
 
 // loadDeployConfig parses and checks hero.toml and applies --preview and
@@ -180,7 +192,7 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 
 // deployImage builds, logs in and pushes the image of the current
 // directory, or returns imageRef when one is given.
-func deployImage(ctx context.Context, deps *Deps, imageRef, orgName, projectName string) (string, error) {
+func deployImage(ctx context.Context, out io.Writer, deps *Deps, imageRef, orgName, projectName string) (string, error) {
 	// With --image nothing is built or pushed: the deployment runs an image that
 	// already exists, either one pushed earlier (by CI, say) or a public one.
 	image := imageRef
@@ -213,19 +225,19 @@ func deployImage(ctx context.Context, deps *Deps, imageRef, orgName, projectName
 			if err != nil {
 				return fmt.Errorf("get registry credentials: %w", err)
 			}
-			fmt.Printf("Logging into registry %s with %s...\n", registry, engine)
+			_, _ = fmt.Fprintf(out, "Logging into registry %s with %s...\n", registry, engine)
 			// Password via stdin so it never appears in the process list.
-			if err := runEngine(ctx, engine, creds.Password, "login", registry,
+			if err := runEngine(ctx, out, engine, creds.Password, "login", registry,
 				"--username", creds.Username, "--password-stdin"); err != nil {
 				return fmt.Errorf("docker login: %w", err)
 			}
 			return nil
 		}
-		if err := buildLoginPush(ctx, engine, image, login); err != nil {
+		if err := buildLoginPush(ctx, out, engine, image, login); err != nil {
 			return "", err
 		}
 	} else {
-		fmt.Printf("Deploying image %s without building.\n", image)
+		_, _ = fmt.Fprintf(out, "Deploying image %s without building.\n", image)
 	}
 
 	return image, nil
@@ -234,7 +246,7 @@ func deployImage(ctx context.Context, deps *Deps, imageRef, orgName, projectName
 // provisionDatabases makes sure the managed databases declared in hero.toml
 // exist and are healthy, and hands the app their connection URLs. A database
 // that already exists is left alone.
-func provisionDatabases(ctx context.Context, deps *Deps, projectID string, heroCfg *toml.HeroConfig) error {
+func provisionDatabases(ctx context.Context, out io.Writer, deps *Deps, projectID string, heroCfg *toml.HeroConfig) error {
 	// 7b. Managed databases declared in hero.toml: make sure they exist and are
 	// healthy, and hand the app their connection URLs. A database that already
 	// exists is left alone, so an app deploy never restarts it.
@@ -253,7 +265,7 @@ func provisionDatabases(ctx context.Context, deps *Deps, projectID string, heroC
 			}
 		}
 		results, err := managed.Provision(ctx, deps.Client, projectID, heroCfg.App.Name, specs, managed.Options{
-			Out: func(format string, a ...any) { fmt.Printf(format, a...) },
+			Out: func(format string, a ...any) { _, _ = fmt.Fprintf(out, format, a...) },
 		})
 		if err != nil {
 			return err
@@ -267,7 +279,7 @@ func provisionDatabases(ctx context.Context, deps *Deps, projectID string, heroC
 }
 
 // resolveVolumes turns the volume names of hero.toml into attachments.
-func resolveVolumes(ctx context.Context, deps *Deps, projectID string, heroCfg *toml.HeroConfig, projectName string) ([]client.VolumeAttachment, error) {
+func resolveVolumes(ctx context.Context, out io.Writer, deps *Deps, projectID string, heroCfg *toml.HeroConfig, projectName string) ([]client.VolumeAttachment, error) {
 	var volumeAttachments []client.VolumeAttachment
 	// 8. Resolve volume names → IDs.
 	if len(heroCfg.Volumes) > 0 {
@@ -286,7 +298,7 @@ func resolveVolumes(ctx context.Context, deps *Deps, projectID string, heroCfg *
 					vc.Name, vc.Name, projectName)
 			}
 			if v.Status == "attached" {
-				fmt.Printf("Warning: volume %q is currently attached to another deployment; the API will enforce this.\n", vc.Name)
+				_, _ = fmt.Fprintf(out, "Warning: volume %q is currently attached to another deployment; the API will enforce this.\n", vc.Name)
 			}
 			volumeAttachments = append(volumeAttachments, client.VolumeAttachment{
 				VolumeID:  v.ID,
@@ -298,24 +310,61 @@ func resolveVolumes(ctx context.Context, deps *Deps, projectID string, heroCfg *
 	return volumeAttachments, nil
 }
 
+// volumesNoTerminal is the refusal of a deploy with volumes that nobody can
+// confirm: it names the retry.
+func volumesNoTerminal(projectName string) error {
+	return fmt.Errorf("this app has volumes attached, so deploying stops the running version first, which causes brief downtime; that needs confirmation and there is no terminal to ask on. To deploy anyway, run: heroctl deploy --project %s --yes", projectName)
+}
+
 // confirmVolumes asks before a deploy with volumes, which stops the running
-// version first; it reports whether to go on.
-func confirmVolumes(volumeAttachments []client.VolumeAttachment, yes bool) bool {
+// version first; it reports whether to go on. The question goes to stderr.
+func confirmVolumes(cmd *cobra.Command, volumeAttachments []client.VolumeAttachment, o deployOptions) (bool, error) {
 	// 9. Confirm before deploying with volumes: the server must stop the
 	// running allocation first, causing brief downtime.
-	if len(volumeAttachments) > 0 && !yes {
-		fmt.Println("Warning: this app has volumes attached.")
-		fmt.Println("If an active deployment exists it will be stopped before the new one starts, causing brief downtime.")
-		fmt.Print("Continue? [y/N] ")
-		scanner := bufio.NewScanner(os.Stdin)
-		scanner.Scan()
-		if answer := strings.TrimSpace(strings.ToLower(scanner.Text())); answer != "y" && answer != "yes" {
-			fmt.Println("Aborted.")
-			return false
-		}
+	if len(volumeAttachments) == 0 {
+		return true, nil
 	}
+	prompt := "Warning: this app has volumes attached.\n" +
+		"If an active deployment exists it will be stopped before the new one starts, causing brief downtime.\n" +
+		"Continue?"
+	return confirmDestructiveWith(cmd, o.yes, prompt, volumesNoTerminal(o.projectName))
+}
 
-	return true
+// deployResult is the JSON result of `heroctl deploy`: the common wait fields and
+// what was deployed.
+type deployResult struct {
+	waitFields
+	// Image is the full image reference that was deployed.
+	Image string `json:"image"`
+	// URL is https://<hostname>; null when the app has no hostname (a private app).
+	URL       *string `json:"url"`
+	Submitted bool    `json:"submitted"`
+	Staged    bool    `json:"staged"`
+	// NextURL is where a staged version answers (--stage only).
+	NextURL *string `json:"next_url"`
+	Worker  bool    `json:"worker"`
+}
+
+func newDeployResult(t waitTarget, deployment *client.DeploymentCreated, heroCfg *toml.HeroConfig, image string, o deployOptions,
+	outcome string, end waitEnd, err error) deployResult {
+	fields := newWaitFields(t, deployment.Status, outcome, end, err)
+	if fields.Outcome == outcomeReady {
+		// Also when only the fallback status of an older API said so.
+		fields.Ready = true
+	}
+	res := deployResult{
+		waitFields: fields,
+		Image:      image,
+		Submitted:  true,
+		Staged:     o.stage,
+		NextURL:    strOrNil(deployment.NextURL),
+		Worker:     heroCfg.Deploy.Worker,
+	}
+	if deployment.Hostname != "" {
+		url := "https://" + deployment.Hostname
+		res.URL = &url
+	}
+	return res
 }
 
 // waitHealthy prints the deployment's ID and waits until that deployment is
@@ -324,10 +373,37 @@ func confirmVolumes(volumeAttachments []client.VolumeAttachment, yes bool) bool 
 // The ID is the handle on this deployment: with it the wait can be taken up again
 // from another shell (heroctl deployments wait) without submitting anything, and
 // it names this attempt even if the app is deployed again in the meantime.
-func waitHealthy(ctx context.Context, out io.Writer, deps *Deps, project *client.Project, heroCfg *toml.HeroConfig, deployment *client.DeploymentCreated, image string, o deployOptions) error {
+//
+// With --json it writes the result once the command is over, with an "error" field
+// when it failed: from the submission on there is always a result to report.
+func waitHealthy(cmd *cobra.Command, deps *Deps, project *client.Project, heroCfg *toml.HeroConfig, deployment *client.DeploymentCreated, image string, o deployOptions) error {
+	ctx := cmd.Context()
+	out := progressOut(cmd)
+	target := waitTarget{
+		ID: deployment.ID, ProjectID: project.ID, Project: o.projectName,
+		App: heroCfg.App.Name, Worker: heroCfg.Deploy.Worker,
+	}
+	if !heroCfg.Deploy.Worker && heroCfg.Deploy.HealthCheckType != "tcp" && heroCfg.Deploy.HealthCheckType != "none" {
+		target.Hint = fmt.Sprintf("Usually the app listens on another port than %d ([deploy] port) or does not answer %s with a 2xx ([deploy] health_path)",
+			heroCfg.Deploy.Port, heroCfg.Deploy.HealthPath)
+	}
+	// finish writes the result in JSON mode and passes the error on.
+	finish := func(end waitEnd, err error) error {
+		if jsonMode(cmd) {
+			if werr := writeJSON(cmd, newDeployResult(target, deployment, heroCfg, image, o, "", end, err)); werr != nil && err == nil {
+				return werr
+			}
+		}
+		return err
+	}
+
 	if deployment.ID == "" {
-		return fmt.Errorf("deployment %q was submitted, but the API returned no deployment ID to wait for; look at it with: heroctl deployments get %s --project %s",
-			heroCfg.App.Name, heroCfg.App.Name, o.projectName)
+		return finish(waitEnd{}, fmt.Errorf("deployment %q was submitted, but the API returned no deployment ID to wait for; look at it with: heroctl deployments get %s --project %s",
+			heroCfg.App.Name, heroCfg.App.Name, o.projectName))
+	}
+	if jsonMode(cmd) {
+		// As soon as the ID is known, so that a caller that is cut off still has it.
+		_, _ = fmt.Fprintf(out, "Deployment ID: %s. Resume the wait with: %s\n", deployment.ID, target.resumeCommand())
 	}
 	if heroCfg.Deploy.Worker {
 		_, _ = fmt.Fprintf(out, "Worker %q submitted (deployment ID: %s). Waiting for it to start.\n", heroCfg.App.Name, deployment.ID)
@@ -339,35 +415,30 @@ func waitHealthy(ctx context.Context, out io.Writer, deps *Deps, project *client
 	// Only from here on, so the build and the push stop the way they always did.
 	waitCtx, stopWaiting := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stopWaiting()
-	target := waitTarget{
-		ID: deployment.ID, ProjectID: project.ID, Project: o.projectName,
-		App: heroCfg.App.Name, Worker: heroCfg.Deploy.Worker,
-	}
-	if !heroCfg.Deploy.Worker && heroCfg.Deploy.HealthCheckType != "tcp" && heroCfg.Deploy.HealthCheckType != "none" {
-		target.Hint = fmt.Sprintf("Usually the app listens on another port than %d ([deploy] port) or does not answer %s with a 2xx ([deploy] health_path)",
-			heroCfg.Deploy.Port, heroCfg.Deploy.HealthPath)
-	}
 
-	err := waitForReady(waitCtx, deps, out, target, o.timeout)
+	end, err := waitForReady(waitCtx, deps, out, target, o.timeout)
 	if errors.Is(err, errNoStatusRoute) {
 		// A hero-api from before the status by ID. Here the app name is known and
 		// the deployment was just submitted, so the app-name status can stand in.
 		_, _ = fmt.Fprintln(out, "This hero-api cannot report a deployment by ID yet; waiting on the app's status instead.")
-		err = waitByAppName(waitCtx, out, deps, target, deployment.ID, o.timeout)
+		var outcome string
+		outcome, err = waitByAppName(waitCtx, out, deps, target, deployment.ID, o.timeout)
+		end = waitEnd{Outcome: outcome}
 	}
 	if err != nil {
-		return err
+		return finish(end, err)
 	}
 	if deployment.Hostname != "" {
 		_, _ = fmt.Fprintf(out, "URL: https://%s\n", deployment.Hostname)
 	}
-	return deployJobs(ctx, deps, project, heroCfg, image)
+	return finish(end, deployJobs(ctx, out, deps, project, heroCfg, image))
 }
 
 // waitByAppName is the wait for a hero-api that cannot answer by deployment ID: it
 // polls the status of the app and reads it with RolloutOutcome, which tells the
-// new version from the previous one the platform may have gone back to.
-func waitByAppName(ctx context.Context, out io.Writer, deps *Deps, t waitTarget, deploymentID string, timeout time.Duration) error {
+// new version from the previous one the platform may have gone back to. Besides the
+// error it reports how the wait ended (an outcome constant).
+func waitByAppName(ctx context.Context, out io.Writer, deps *Deps, t waitTarget, deploymentID string, timeout time.Duration) (string, error) {
 	// The resume command needs the route this server lacks, so say so next to it.
 	noResume := func(err error) error {
 		return fmt.Errorf("%w. (Resuming with heroctl deployments wait needs a hero-api that reports a deployment by ID.)", err)
@@ -382,21 +453,21 @@ func waitByAppName(ctx context.Context, out io.Writer, deps *Deps, t waitTarget,
 			// Transient error, keep trying.
 			lastErr = err
 		case status.NomadStatus == "dead":
-			return fmt.Errorf("deployment failed: app crashed on startup; check logs with: %s", t.logsCommand())
+			return outcomeNotReady, fmt.Errorf("deployment failed: app crashed on startup; check logs with: %s", t.logsCommand())
 		default:
 			switch status.RolloutOutcome(deploymentID) {
 			case "ready":
 				_, _ = fmt.Fprintln(out, "ready")
-				return nil
+				return outcomeReady, nil
 			case "reverted":
-				return fmt.Errorf("deployment %s failed: the new version never became healthy, so the platform went back to the previous one, which still serves. "+
+				return outcomeNotReady, fmt.Errorf("deployment %s failed: the new version never became healthy, so the platform went back to the previous one, which still serves. "+
 					"Look at the new version's output with: %s, and its history with: heroctl deployments events %s --project %s",
 					deploymentID, t.logsCommand(), t.App, t.Project)
 			}
 		}
 		select {
 		case <-wctx.Done():
-			return noResume(t.stopped(ctx, timeout, nil, lastErr))
+			return stoppedOutcome(ctx), noResume(t.stopped(ctx, timeout, nil, lastErr))
 		case <-time.After(waitPollInterval):
 		}
 	}
