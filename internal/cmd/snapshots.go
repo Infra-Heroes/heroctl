@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"text/tabwriter"
 
@@ -95,7 +94,9 @@ func snapshotsListCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list <volume>",
 		Short: "List a volume's recovery points",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("List a volume's recovery points.",
+			"an array (empty: []), one object per recovery point: name, size_bytes (null when unknown), kind (automatic or manual)."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, vol, err := findVolume(ctx, deps, projectName, args[0])
@@ -106,25 +107,34 @@ func snapshotsListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("list snapshots: %w", err)
 			}
+			if jsonMode(cmd) {
+				rows := make([]snapshotRowJSON, 0, len(snaps))
+				for _, s := range snaps {
+					row := snapshotRowJSON{Name: s.Name, Kind: snapshotKind(s.Name)}
+					if s.SizeBytes > 0 {
+						size := s.SizeBytes
+						row.SizeBytes = &size
+					}
+					rows = append(rows, row)
+				}
+				return writeJSON(cmd, rows)
+			}
+			out := cmd.OutOrStdout()
 			if len(snaps) == 0 {
-				fmt.Printf("No recovery points. Take one with: heroctl volumes snapshots create %s --project %s\n", vol.Name, projectName)
+				_, _ = fmt.Fprintf(out, "No recovery points. Take one with: heroctl volumes snapshots create %s --project %s\n", vol.Name, projectName)
 				return nil
 			}
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "NAME\tSIZE\tKIND")
 			for _, s := range snaps {
-				kind := "manual"
-				if strings.HasPrefix(s.Name, "auto-") {
-					kind = "automatic"
-				}
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", s.Name, humanSize(s.SizeBytes), kind)
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", s.Name, humanSize(s.SizeBytes), snapshotKind(s.Name))
 			}
 			return w.Flush()
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func snapshotsCreateCmd(deps *Deps) *cobra.Command {
@@ -132,7 +142,9 @@ func snapshotsCreateCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create <volume>",
 		Short: "Take a recovery point (the deployment must be stopped)",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Take a recovery point (the deployment must be stopped).",
+			"one object: volume (its name), volume_id, project, snapshot (the name the server chose)."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, vol, err := findVolume(ctx, deps, projectName, args[0])
@@ -143,14 +155,17 @@ func snapshotsCreateCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("create snapshot: %w", err)
 			}
-			fmt.Printf("Recovery point %q taken for volume %q.\n", got, vol.Name)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, snapshotCreatedJSON{Volume: vol.Name, VolumeID: vol.ID, Project: projectName, Snapshot: got})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Recovery point %q taken for volume %q.\n", got, vol.Name)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().StringVar(&name, "name", "", "Name for the recovery point (default: a sortable timestamp)")
-	return cmd
+	return markJSON(cmd)
 }
 
 func snapshotsDeleteCmd(deps *Deps) *cobra.Command {
@@ -159,9 +174,10 @@ func snapshotsDeleteCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <volume> <snapshot>",
 		Short: "Remove a recovery point",
-		Long: `Removes one recovery point of a volume. The volume and its data stay as they are.
+		Long: longWithJSON(`Removes one recovery point of a volume. The volume and its data stay as they are.
 
-` + confirmHelp("the recovery point"),
+`+confirmHelp("the recovery point"),
+			"one object: volume (its name), volume_id, project, snapshot, deleted (true)."),
 		Example: `  heroctl volumes snapshots delete data snap-1 --project app
   heroctl volumes snapshots delete data snap-1 --project app --yes`,
 		Args: cobra.ExactArgs(2),
@@ -183,6 +199,9 @@ func snapshotsDeleteCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.DeleteSnapshot(ctx, project.ID, vol.ID, args[1]); err != nil {
 				return fmt.Errorf("delete snapshot: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, snapshotDeletedJSON{Volume: vol.Name, VolumeID: vol.ID, Project: projectName, Snapshot: args[1], Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Recovery point %q removed.\n", args[1])
 			return nil
 		},
@@ -190,7 +209,7 @@ func snapshotsDeleteCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, true)
-	return cmd
+	return markJSON(cmd)
 }
 
 func snapshotsRestoreCmd(deps *Deps) *cobra.Command {
@@ -199,10 +218,11 @@ func snapshotsRestoreCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "restore <volume> <snapshot>",
 		Short: "Roll a volume back to a recovery point (discards everything written since)",
-		Long: `Rolls a volume back to one of its recovery points. Everything written since is
+		Long: longWithJSON(`Rolls a volume back to one of its recovery points. Everything written since is
 discarded and there is no undo.
 
-` + confirmHelp("what is lost"),
+`+confirmHelp("what is lost"),
+			"one object: volume (its name), volume_id, project, snapshot, restored (true)."),
 		Example: `  heroctl volumes snapshots restore data snap-1 --project app
   heroctl volumes snapshots restore data snap-1 --project app --yes`,
 		Args: cobra.ExactArgs(2),
@@ -228,6 +248,9 @@ discarded and there is no undo.
 			if err := deps.Client.RestoreSnapshot(ctx, project.ID, vol.ID, args[1]); err != nil {
 				return fmt.Errorf("restore snapshot: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, snapshotRestoredJSON{Volume: vol.Name, VolumeID: vol.ID, Project: projectName, Snapshot: args[1], Restored: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q restored to %q.\n", vol.Name, args[1])
 			return nil
 		},
@@ -235,7 +258,7 @@ discarded and there is no undo.
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, true)
-	return cmd
+	return markJSON(cmd)
 }
 
 func snapshotsScheduleCmd(deps *Deps) *cobra.Command {
@@ -247,13 +270,15 @@ func snapshotsScheduleCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "schedule <volume>",
 		Short: "Show or set the automatic daily snapshot (--at, --keep, --off)",
-		Long: `Without flags, shows the volume's automatic-snapshot schedule.
+		Long: longWithJSON(`Without flags, shows the volume's automatic-snapshot schedule.
 
   heroctl volumes snapshots schedule data --project app --at 3 --keep 10
   heroctl volumes snapshots schedule data --project app --off
 
 --at is the hour in UTC (0-23); --keep is how many automatic ones to keep (1-14).
 Recovery points you took yourself are never removed by the schedule.`,
+			`one object, for showing and setting alike: volume (its name), volume_id, project, configured,
+enabled, hour_utc, keep, last_run_at, last_status, last_error (null when there was no automatic run, or no error).`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -286,7 +311,14 @@ Recovery points you took yourself are never removed by the schedule.`,
 					return fmt.Errorf("read schedule: %w", err)
 				}
 			}
-			printPolicy(vol.Name, pol)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, snapshotPolicyJSON{
+					Volume: vol.Name, VolumeID: vol.ID, Project: projectName, Configured: pol.Configured, Enabled: pol.Enabled,
+					HourUTC: pol.HourUTC, Keep: pol.Keep, LastRunAt: nonEmpty(pol.LastRunAt), LastStatus: nonEmpty(pol.LastStatus),
+					LastError: nonEmpty(pol.LastError),
+				})
+			}
+			printPolicy(cmd.OutOrStdout(), vol.Name, pol)
 			return nil
 		},
 	}
@@ -296,22 +328,30 @@ Recovery points you took yourself are never removed by the schedule.`,
 	cmd.Flags().IntVar(&keep, "keep", 7, "How many automatic recovery points to keep (1-14)")
 	cmd.Flags().BoolVar(&off, "off", false, "Turn automatic snapshots off (existing ones stay)")
 	cmd.Flags().BoolVar(&on, "on", false, "Turn automatic snapshots on with the current or default settings")
-	return cmd
+	return markJSON(cmd)
 }
 
-func printPolicy(volume string, p *client.SnapshotPolicy) {
+// nonEmpty is s, or nil when it is nil or empty.
+func nonEmpty(s *string) *string {
+	if s == nil || *s == "" {
+		return nil
+	}
+	return s
+}
+
+func printPolicy(w io.Writer, volume string, p *client.SnapshotPolicy) {
 	if !p.Enabled {
-		fmt.Printf("Volume %q: automatic snapshots are off.\n", volume)
+		_, _ = fmt.Fprintf(w, "Volume %q: automatic snapshots are off.\n", volume)
 		return
 	}
-	fmt.Printf("Volume %q: a recovery point every day at %02d:00 UTC, newest %d kept.\n", volume, p.HourUTC, p.Keep)
+	_, _ = fmt.Fprintf(w, "Volume %q: a recovery point every day at %02d:00 UTC, newest %d kept.\n", volume, p.HourUTC, p.Keep)
 	if p.LastStatus != nil && *p.LastStatus == "error" {
 		reason := "no reason given"
 		if p.LastError != nil {
 			reason = *p.LastError
 		}
-		fmt.Printf("The last automatic run failed: %s (retried shortly).\n", reason)
+		_, _ = fmt.Fprintf(w, "The last automatic run failed: %s (retried shortly).\n", reason)
 	} else if p.LastRunAt != nil {
-		fmt.Printf("Last automatic run: %s\n", *p.LastRunAt)
+		_, _ = fmt.Fprintf(w, "Last automatic run: %s\n", *p.LastRunAt)
 	}
 }

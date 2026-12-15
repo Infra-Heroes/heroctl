@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -17,7 +18,7 @@ func deploymentsMetricsCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "metrics <app>",
 		Short: "Show CPU, memory and network usage of a deployment",
-		Long: `Shows what a deployment used over a range: the latest value, the average and
+		Long: longWithJSON(`Shows what a deployment used over a range: the latest value, the average and
 the highest, and a small chart of the course. The usage is summed over all
 running instances.
 
@@ -25,6 +26,9 @@ running instances.
   heroctl deployments metrics my-app --project my-project --range 24h
 
 Ranges: 1h, 6h, 24h, 7d, 30d.`,
+			`one object: app_name, project, range, step_seconds, allocations (running instances),
+series. Each series: name, unit, now, average, max (numbers in the unit, null without
+points) and points, an array of {time (RFC 3339 UTC), value}.`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -36,19 +40,22 @@ Ranges: 1h, 6h, 24h, 7d, 30d.`,
 			if err != nil {
 				return fmt.Errorf("metrics: %w", err)
 			}
-			printMetrics(args[0], m)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newMetricsJSON(args[0], projectName, m))
+			}
+			printMetrics(cmd.OutOrStdout(), args[0], m)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().StringVar(&rangeKey, "range", "", "How far back: 1h, 6h, 24h, 7d or 30d (default 1h)")
-	return cmd
+	return markJSON(cmd)
 }
 
-func printMetrics(app string, m *client.DeploymentMetrics) {
-	fmt.Printf("%s over the last %s, %d running instance(s)\n\n", app, m.Range, m.Allocations)
-	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+func printMetrics(w io.Writer, app string, m *client.DeploymentMetrics) {
+	_, _ = fmt.Fprintf(w, "%s over the last %s, %d running instance(s)\n\n", app, m.Range, m.Allocations)
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "METRIC\tNOW\tAVERAGE\tMAX\tCOURSE")
 	for _, s := range m.Series {
 		if len(s.Points) == 0 {
@@ -56,16 +63,12 @@ func printMetrics(app string, m *client.DeploymentMetrics) {
 			continue
 		}
 		vals := make([]float64, len(s.Points))
-		var sum, max float64
 		for i, p := range s.Points {
 			vals[i] = p.V
-			sum += p.V
-			if p.V > max {
-				max = p.V
-			}
 		}
+		now, avg, max, _ := metricStats(s.Points)
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", s.Name,
-			formatMetric(vals[len(vals)-1], s.Unit), formatMetric(sum/float64(len(vals)), s.Unit),
+			formatMetric(now, s.Unit), formatMetric(avg, s.Unit),
 			formatMetric(max, s.Unit), sparkline(vals, 24))
 	}
 	_ = tw.Flush()
@@ -142,7 +145,11 @@ func deploymentsEventsCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "events <app>",
 		Short: "List what happened to a deployment: starts, stops, restarts, resizes",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("List what happened to a deployment: starts, stops, restarts, resizes.",
+			`one object: total (how many events there are) and events, an array (empty: []) of
+{event_id, action, outcome, detail, vcpu, memory_mb, actor, actor_email, created_at},
+newest first, at most --limit of them; what the API does not report is null.`),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, err := resolveProject(ctx, deps, projectName)
@@ -153,18 +160,22 @@ func deploymentsEventsCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("events: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newEventsJSON(got))
+			}
+			out := cmd.OutOrStdout()
 			if len(got.Events) == 0 {
-				fmt.Printf("%s has no recorded events yet.\n", args[0])
+				_, _ = fmt.Fprintf(out, "%s has no recorded events yet.\n", args[0])
 				return nil
 			}
-			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "WHEN\tACTION\tOUTCOME\tBY\tDETAIL")
 			for _, e := range got.Events {
 				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", when(e.CreatedAt), e.Action, e.Outcome, dash(actorName(e.Actor, e.ActorEmail)), dash(e.Detail))
 			}
 			_ = tw.Flush()
 			if int(got.Total) > len(got.Events) {
-				fmt.Printf("\nShowing %d of %d. More with --limit.\n", len(got.Events), got.Total)
+				_, _ = fmt.Fprintf(out, "\nShowing %d of %d. More with --limit.\n", len(got.Events), got.Total)
 			}
 			return nil
 		},
@@ -172,7 +183,7 @@ func deploymentsEventsCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().IntVar(&limit, "limit", 20, "How many events to show (newest first)")
-	return cmd
+	return markJSON(cmd)
 }
 
 // requestNoise is the audit action the API writes for every call it answers. It

@@ -3,7 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"os"
+	"io"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -51,7 +51,10 @@ func dbListCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the managed databases of a project",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("List the managed databases of a project.",
+			`an array (empty: []), one object per database: name, deployment_id, engine, for_app (the app
+it was created for, null when unlabeled), status, image (the full image reference).`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, err := resolveProject(ctx, deps, projectName)
@@ -63,11 +66,18 @@ func dbListCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("list deployments: %w", err)
 			}
 			dbs := managedDatabases(all)
+			if jsonMode(cmd) {
+				rows := make([]databaseJSON, 0, len(dbs))
+				for _, d := range dbs {
+					rows = append(rows, newDatabaseJSON(d))
+				}
+				return writeJSON(cmd, rows)
+			}
 			if len(dbs) == 0 {
-				fmt.Println("No managed databases. Declare one with [[databases]] in hero.toml.")
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No managed databases. Declare one with [[databases]] in hero.toml.")
 				return nil
 			}
-			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "DATABASE\tENGINE\tFOR APP\tSTATUS\tIMAGE")
 			for _, d := range dbs {
 				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", d.AppName, d.Labels[managed.LabelEngine], dash(d.Labels[managed.LabelFor]), d.Status, shortImage(d.Image))
@@ -77,7 +87,7 @@ func dbListCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func dbDestroyCmd(deps *Deps) *cobra.Command {
@@ -86,10 +96,14 @@ func dbDestroyCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "destroy <database>",
 		Short: "Delete a managed database with its data, volume and secrets",
-		Long: `Deletes the database deployment, its volume (all data) and its two secrets.
+		Long: longWithJSON(`Deletes the database deployment, its volume (all data) and its two secrets.
 This cannot be undone. <database> is the name shown by "heroctl db list".
 
-` + confirmHelp("the database and its data"),
+`+confirmHelp("the database and its data"),
+			`one object: database, project, deployment_deleted (true), volume (its name,
+null when none was found), volume_deleted, secrets_deleted (the keys of the secrets that were
+deleted), warnings (the texts of the warnings; the volume and the secrets are removed on a
+best-effort basis, a failure there is a warning and does not change the exit status).`),
 		Example: `  heroctl db destroy app-db --project app
   heroctl db destroy app-db --project app --yes`,
 		Args: cobra.ExactArgs(1),
@@ -122,8 +136,12 @@ This cannot be undone. <database> is the name shown by "heroctl db list".
 			if err != nil || !ok {
 				return err
 			}
-			if err := destroyDatabase(ctx, deps, project.ID, *target); err != nil {
+			report, err := destroyDatabase(ctx, progressOut(cmd), deps, project.ID, *target)
+			if err != nil {
 				return err
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newDatabaseDestroyed(target.AppName, projectName, report))
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Database %s deleted.\n", target.AppName)
 			return nil
@@ -132,29 +150,41 @@ This cannot be undone. <database> is the name shown by "heroctl db list".
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, true)
-	return cmd
+	return markJSON(cmd)
 }
 
 // destroyDatabase deletes a managed database's deployment, its volume and its two
-// secrets. The volume and the secrets are cleaned up on a best-effort basis: once
-// the deployment is gone the database is gone, and a leftover is only clutter.
-func destroyDatabase(ctx context.Context, deps *Deps, projectID string, target client.Deployment) error {
+// secrets, and reports what it removed. The volume and the secrets are cleaned up on
+// a best-effort basis: once the deployment is gone the database is gone, and a
+// leftover is only clutter. A warning is written to warn as well as reported.
+func destroyDatabase(ctx context.Context, warn io.Writer, deps *Deps, projectID string, target client.Deployment) (destroyReport, error) {
+	var report destroyReport
 	forApp := target.Labels[managed.LabelFor]
 	n := managed.NamesFor(forApp, strings.TrimPrefix(target.AppName, forApp+"-"))
 	if err := deps.Client.DeleteDeployment(ctx, projectID, target.AppName); err != nil {
-		return fmt.Errorf("delete deployment: %w", err)
+		return report, fmt.Errorf("delete deployment: %w", err)
 	}
 	if vols, err := deps.Client.ListVolumes(ctx, projectID); err == nil {
 		for _, v := range vols {
 			if v.Name == n.Volume {
-				if err := deps.Client.DeleteVolume(ctx, projectID, v.ID); err != nil {
-					fmt.Printf("Warning: the volume %s was not deleted: %v\n", v.Name, err)
+				if report.Volume == nil {
+					name := v.Name
+					report.Volume = &name
 				}
+				if err := deps.Client.DeleteVolume(ctx, projectID, v.ID); err != nil {
+					warning := fmt.Sprintf("Warning: the volume %s was not deleted: %v", v.Name, err)
+					_, _ = fmt.Fprintln(warn, warning)
+					report.Warnings = append(report.Warnings, warning)
+					continue
+				}
+				report.VolumeDeleted = true
 			}
 		}
 	}
 	for _, k := range []string{n.PasswordKey, n.URLKey} {
-		_ = deps.Client.DeleteSecret(ctx, projectID, k)
+		if err := deps.Client.DeleteSecret(ctx, projectID, k); err == nil {
+			report.SecretsDeleted = append(report.SecretsDeleted, k)
+		}
 	}
-	return nil
+	return report, nil
 }

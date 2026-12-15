@@ -47,6 +47,7 @@ func domainsChallengeCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "challenge <domain>",
 		Short: "Show the TXT record that proves you control a domain",
+		Long:  longWithJSON("Show the TXT record that proves you control a domain.", challengeJSONHelp),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -58,13 +59,16 @@ func domainsChallengeCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("domain challenge: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newChallengeJSON(c, projectName))
+			}
 			printChallenge(cmd.OutOrStdout(), c)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func domainsVerifyCmd(deps *Deps) *cobra.Command {
@@ -72,6 +76,7 @@ func domainsVerifyCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify <domain>",
 		Short: "Check the TXT record and the CNAME of a domain now",
+		Long:  longWithJSON("Check the TXT record and the CNAME of a domain now.", verifyJSONHelp),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -83,6 +88,9 @@ func domainsVerifyCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("verify domain: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, domainVerifiedJSON{challengeJSON: newChallengeJSON(c, projectName), CNAME: newCNAMEJSON(checkCNAME(ctx, args[0]))})
+			}
 			out := cmd.OutOrStdout()
 			printChallenge(out, c)
 			printCNAMECheck(ctx, out, args[0])
@@ -91,7 +99,7 @@ func domainsVerifyCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 // IngressHost is where every custom domain points, by CNAME.
@@ -117,22 +125,112 @@ func printChallenge(w io.Writer, c *client.DomainChallenge) {
 	_, _ = fmt.Fprintf(w, "then run: heroctl domains verify %s --project <project>\n", c.Domain)
 }
 
-// printCNAMECheck says where the domain points now, as this machine sees it.
-func printCNAMECheck(ctx context.Context, w io.Writer, domain string) {
+// The states of a CNAME check: the five branches of printCNAMECheck.
+const (
+	cnameOK          = "ok"
+	cnameMissingDot  = "missing_dot"
+	cnameWrongTarget = "wrong_target"
+	cnameUnresolved  = "unresolved"
+	cnameApex        = "apex"
+)
+
+// cnameCheck is where a domain points, as this machine sees it.
+type cnameCheck struct {
+	// State is one of the cname constants.
+	State string
+	// Target is what the domain resolved to; empty when it did not resolve (or is an apex).
+	Target string
+	// Err is the lookup error of the unresolved state.
+	Err error
+}
+
+// checkCNAME looks where the domain points and classifies the answer.
+func checkCNAME(ctx context.Context, domain string) cnameCheck {
 	if isApex(domain) {
-		_, _ = fmt.Fprintf(w, "\n%s is a bare domain and cannot be a CNAME. Use a subdomain such as www.%s.\n", domain, domain)
-		return
+		return cnameCheck{State: cnameApex}
 	}
 	got, err := lookupCNAME(ctx, domain)
 	switch {
 	case err != nil:
-		_, _ = fmt.Fprintf(w, "\nCNAME: %s does not resolve yet (%v).\n", domain, err)
+		return cnameCheck{State: cnameUnresolved, Err: err}
 	case strings.EqualFold(got, IngressHost):
-		_, _ = fmt.Fprintf(w, "\nCNAME: %s points at %s. Good.\n", domain, IngressHost)
+		return cnameCheck{State: cnameOK, Target: got}
 	case strings.HasPrefix(strings.ToLower(got), IngressHost):
 		// ingress.infra-heroes.de.example.org.: the provider appended the zone.
-		_, _ = fmt.Fprintf(w, "\nCNAME: %s points at %s: the dot at the end of %s is missing at your DNS provider.\n", domain, got, IngressHost)
-	default:
-		_, _ = fmt.Fprintf(w, "\nCNAME: %s points at %s, not at %s.\n", domain, got, IngressHost)
+		return cnameCheck{State: cnameMissingDot, Target: got}
 	}
+	return cnameCheck{State: cnameWrongTarget, Target: got}
+}
+
+// printCNAMECheck says where the domain points now, as this machine sees it.
+func printCNAMECheck(ctx context.Context, w io.Writer, domain string) {
+	printCNAMEResult(w, domain, checkCNAME(ctx, domain))
+}
+
+// printCNAMEResult says what a CNAME check found.
+func printCNAMEResult(w io.Writer, domain string, c cnameCheck) {
+	switch c.State {
+	case cnameApex:
+		_, _ = fmt.Fprintf(w, "\n%s is a bare domain and cannot be a CNAME. Use a subdomain such as www.%s.\n", domain, domain)
+	case cnameUnresolved:
+		_, _ = fmt.Fprintf(w, "\nCNAME: %s does not resolve yet (%v).\n", domain, c.Err)
+	case cnameOK:
+		_, _ = fmt.Fprintf(w, "\nCNAME: %s points at %s. Good.\n", domain, IngressHost)
+	case cnameMissingDot:
+		_, _ = fmt.Fprintf(w, "\nCNAME: %s points at %s: the dot at the end of %s is missing at your DNS provider.\n", domain, c.Target, IngressHost)
+	default:
+		_, _ = fmt.Fprintf(w, "\nCNAME: %s points at %s, not at %s.\n", domain, c.Target, IngressHost)
+	}
+}
+
+// challengeJSONHelp and verifyJSONHelp are the fields of the results of domains
+// challenge and domains verify.
+const challengeJSONHelp = `one object: domain, project, record_type, record_name, record_value (the TXT record to
+add; null once the domain is verified), verified, cname_target (the host to point the domain
+at by CNAME, with the dot at the end).`
+
+const verifyJSONHelp = challengeJSONHelp + `
+It adds cname: {state, target, error}. state is ok (it points at the platform),
+missing_dot (the dot at the end is missing at the DNS provider), wrong_target,
+unresolved (error holds the lookup error) or apex (a bare domain cannot be a CNAME);
+target is what the domain resolved to, null if it did not.`
+
+// challengeJSON is the result of domains challenge.
+type challengeJSON struct {
+	Domain      string  `json:"domain"`
+	Project     string  `json:"project"`
+	RecordType  *string `json:"record_type"`
+	RecordName  *string `json:"record_name"`
+	RecordValue *string `json:"record_value"`
+	Verified    bool    `json:"verified"`
+	CNAMETarget string  `json:"cname_target"`
+}
+
+func newChallengeJSON(c *client.DomainChallenge, project string) challengeJSON {
+	return challengeJSON{
+		Domain: c.Domain, Project: project, RecordType: strOrNil(c.RecordType), RecordName: strOrNil(c.RecordName),
+		RecordValue: strOrNil(c.RecordValue), Verified: c.Verified, CNAMETarget: IngressHost,
+	}
+}
+
+// cnameJSON is the CNAME check of domains verify.
+type cnameJSON struct {
+	State  string  `json:"state"`
+	Target *string `json:"target"`
+	Error  *string `json:"error"`
+}
+
+func newCNAMEJSON(c cnameCheck) cnameJSON {
+	out := cnameJSON{State: c.State, Target: strOrNil(c.Target)}
+	if c.Err != nil {
+		msg := c.Err.Error()
+		out.Error = &msg
+	}
+	return out
+}
+
+// domainVerifiedJSON is the result of domains verify.
+type domainVerifiedJSON struct {
+	challengeJSON
+	CNAME cnameJSON `json:"cname"`
 }

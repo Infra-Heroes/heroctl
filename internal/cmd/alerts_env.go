@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -46,6 +45,7 @@ func alertsListCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list <app>",
 		Short: "List the alert rules of a deployment",
+		Long:  longWithJSON("List the alert rules of a deployment.", alertJSONHelp(`an array (empty: []), one object per rule: `)),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -57,11 +57,19 @@ func alertsListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("list alerts: %w", err)
 			}
+			if jsonMode(cmd) {
+				rows := make([]alertJSON, 0, len(alerts))
+				for _, a := range alerts {
+					rows = append(rows, newAlertJSON(a, args[0]))
+				}
+				return writeJSON(cmd, rows)
+			}
+			out := cmd.OutOrStdout()
 			if len(alerts) == 0 {
-				fmt.Printf("%s has no alerts. Add one with: heroctl deployments alerts set %s --project %s --metric cpu_percent --threshold 80\n", args[0], args[0], projectName)
+				_, _ = fmt.Fprintf(out, "%s has no alerts. Add one with: heroctl deployments alerts set %s --project %s --metric cpu_percent --threshold 80\n", args[0], args[0], projectName)
 				return nil
 			}
-			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "ID\tMETRIC\tTHRESHOLD\tFOR\tENABLED\tSTATE")
 			for _, a := range alerts {
 				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%t\t%s\n", shortID(a.ID), a.Metric, alertThreshold(a), forDuration(a.ForSeconds), a.Enabled, dash(a.State))
@@ -71,7 +79,16 @@ func alertsListCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
+}
+
+// alertJSONHelp is the part of the help of alerts list and set that names the fields
+// of an alert; lead says what the result is.
+func alertJSONHelp(lead string) string {
+	return lead + `alert_id, app_name, metric,
+unit, threshold (as the API gives it: memory in bytes), for_seconds, enabled, state,
+breached_since (null when not breached), channels (an array of channel IDs; null
+when the rule goes to all channels, [] for email only).`
 }
 
 func alertThreshold(a client.DeploymentAlert) string {
@@ -103,6 +120,7 @@ func alertsSetCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set <app>",
 		Short: "Create or change the alert for one metric",
+		Long:  longWithJSON("Create or change the alert for one metric.", alertJSONHelp("one object: ")+" It also has project."),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -126,11 +144,14 @@ func alertsSetCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("save alert: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, alertSavedJSON{alertJSON: newAlertJSON(*got, args[0]), Project: projectName})
+			}
 			state := "on"
 			if !got.Enabled {
 				state = "off"
 			}
-			fmt.Printf("Alert %s saved for %q (%s, %s).\n", got.Metric, args[0], alertThreshold(*got), state)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Alert %s saved for %q (%s, %s).\n", got.Metric, args[0], alertThreshold(*got), state)
 			return nil
 		},
 	}
@@ -142,7 +163,7 @@ func alertsSetCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().IntVar(&forSeconds, "for", 0, "Seconds the value must stay past the threshold before you are notified")
 	cmd.Flags().BoolVar(&off, "off", false, "Switch the alert off, keeping it")
 	cmd.Flags().StringSliceVar(&channelNames, "channel", nil, "Send only to these alert channels (repeatable); none: email only")
-	return cmd
+	return markJSON(cmd)
 }
 
 // buildAlertRequest turns the flags into what the API takes. The memory
@@ -187,7 +208,9 @@ func alertsDeleteCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <app> <id>",
 		Short: "Remove an alert rule; the id is the one from the list, or its last characters",
-		Args:  cobra.ExactArgs(2),
+		Long: longWithJSON("Remove an alert rule; the id is the one from the list, or its last characters.",
+			"one object: alert_id (the full ID of the rule that matched), app_name, project, deleted (true)."),
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, err := resolveProject(ctx, deps, projectName)
@@ -209,13 +232,16 @@ func alertsDeleteCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.DeleteDeploymentAlert(ctx, project.ID, args[0], id); err != nil {
 				return fmt.Errorf("delete alert: %w", err)
 			}
-			fmt.Printf("Alert %s removed.\n", shortID(id))
+			if jsonMode(cmd) {
+				return writeJSON(cmd, alertDeletedJSON{AlertID: id, AppName: args[0], Project: projectName, Deleted: true})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Alert %s removed.\n", shortID(id))
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 // matchEnd finds the one id that ends with want (or equals it): ids are
@@ -272,7 +298,11 @@ func envListCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list <app>",
 		Short: "List the environment variables of a deployment",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("List the environment variables of a deployment.",
+			`an array (empty: []) of {key, value}, sorted by key. This is the one result that
+holds values, exactly as the API returns them: plain values, secret:NAME references
+or *** (a deployment that predates stored references).`),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, err := resolveProject(ctx, deps, projectName)
@@ -283,19 +313,27 @@ func envListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("get deployment: %w", err)
 			}
+			if jsonMode(cmd) {
+				vars := make([]envVarJSON, 0, len(d.Env))
+				for _, k := range sortedKeys(d.Env) {
+					vars = append(vars, envVarJSON{Key: k, Value: d.Env[k]})
+				}
+				return writeJSON(cmd, vars)
+			}
+			out := cmd.OutOrStdout()
 			if len(d.Env) == 0 {
-				fmt.Printf("%s has no environment variables.\n", args[0])
+				_, _ = fmt.Fprintf(out, "%s has no environment variables.\n", args[0])
 				return nil
 			}
 			for _, k := range sortedKeys(d.Env) {
-				fmt.Printf("%s=%s\n", k, d.Env[k])
+				_, _ = fmt.Fprintf(out, "%s=%s\n", k, d.Env[k])
 			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func envSetCmd(deps *Deps) *cobra.Command {
@@ -303,13 +341,14 @@ func envSetCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set <app> KEY=VALUE...",
 		Short: "Set one or more environment variables; the deployment is redeployed",
+		Long:  longWithJSON("Set one or more environment variables; the deployment is redeployed.", envChangedHelp),
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			changes, err := parsePairs(args[1:])
 			if err != nil {
 				return err
 			}
-			return changeEnv(cmd, deps, projectName, args[0], func(env map[string]string) error {
+			return changeEnv(cmd, deps, projectName, args[0], sortedKeys(changes), func(env map[string]string) error {
 				for k, v := range changes {
 					env[k] = v
 				}
@@ -319,7 +358,7 @@ func envSetCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func envUnsetCmd(deps *Deps) *cobra.Command {
@@ -327,9 +366,10 @@ func envUnsetCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "unset <app> KEY...",
 		Short: "Remove one or more environment variables; the deployment is redeployed",
+		Long:  longWithJSON("Remove one or more environment variables; the deployment is redeployed.", envChangedHelp),
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeEnv(cmd, deps, projectName, args[0], func(env map[string]string) error {
+			return changeEnv(cmd, deps, projectName, args[0], sortedStrings(args[1:]), func(env map[string]string) error {
 				for _, k := range args[1:] {
 					if _, ok := env[k]; !ok {
 						return fmt.Errorf("%s has no variable %q", args[0], k)
@@ -342,12 +382,18 @@ func envUnsetCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
+
+// envChangedHelp is the help of the result of env set and env unset.
+const envChangedHelp = `one object: app_name, project, changed_keys (the keys given, sorted),
+variable_count (how many variables the deployment has now), redeploying (true). Never
+a value.`
 
 // changeEnv reads the environment as it was set, lets change edit it and sends
 // the whole of it back: the API replaces the environment, it does not merge.
-func changeEnv(cmd *cobra.Command, deps *Deps, projectName, app string, change func(map[string]string) error) error {
+// changedKeys are the keys the command was given, for its JSON result.
+func changeEnv(cmd *cobra.Command, deps *Deps, projectName, app string, changedKeys []string, change func(map[string]string) error) error {
 	ctx := cmd.Context()
 	project, err := resolveProject(ctx, deps, projectName)
 	if err != nil {
@@ -376,7 +422,12 @@ func changeEnv(cmd *cobra.Command, deps *Deps, projectName, app string, change f
 	if err := deps.Client.SetDeploymentEnv(ctx, project.ID, app, env); err != nil {
 		return fmt.Errorf("set environment: %w", err)
 	}
-	fmt.Printf("Environment of %q updated (%d variable(s)); it is being redeployed.\n", app, len(env))
+	if jsonMode(cmd) {
+		return writeJSON(cmd, envChangedJSON{
+			AppName: app, Project: projectName, ChangedKeys: changedKeys, VariableCount: len(env), Redeploying: true,
+		})
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Environment of %q updated (%d variable(s)); it is being redeployed.\n", app, len(env))
 	return nil
 }
 
