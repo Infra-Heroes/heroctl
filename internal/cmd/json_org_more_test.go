@@ -488,3 +488,25 @@ func TestTheRootHelpSaysEveryCommandHasJSONExceptTheListedOnes(t *testing.T) {
 		t.Errorf("--json usage = %+v", f)
 	}
 }
+
+func TestWorkspaceHasLoginIgnoresANameThatIsNotAWorkspaceName(t *testing.T) {
+	seedWorkspaces(t)
+	dir, err := workspace.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A file that "../tokens/acme" would reach from the tokens folder, and one the name
+	// could point to by a path.
+	outside := filepath.Join(dir, "outside.json")
+	if err := os.WriteFile(outside, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !workspaceHasLogin("acme") {
+		t.Fatal("the seeded login of acme is not seen")
+	}
+	for _, name := range []string{"../outside", "../tokens/acme", "acme/../acme", "/etc/passwd", "Acme", ""} {
+		if workspaceHasLogin(name) {
+			t.Errorf("workspaceHasLogin(%q) = true", name)
+		}
+	}
+}

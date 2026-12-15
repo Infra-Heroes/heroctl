@@ -33,12 +33,16 @@ workspaces existed is the workspace "default".`,
 }
 
 // workspaceHasLogin says whether the workspace has a login on this machine.
+// A name that is not a valid workspace name (it may come from the command line) has none.
 func workspaceHasLogin(name string) bool {
+	if name != workspace.Default && workspace.ValidName(name) != nil {
+		return false
+	}
 	p, err := workspace.TokenFile(name)
 	if err != nil {
 		return false
 	}
-	_, err = os.Stat(p)
+	_, err = os.Stat(p) // #nosec G703 -- a valid workspace name has no path separators
 	return err == nil
 }
 
