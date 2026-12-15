@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -189,10 +188,12 @@ func volumesLsCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "ls <app>[:<path>] --project <project>",
 		Short: "List the files on a volume of a running app",
-		Long: `List a folder on a volume the app has mounted. The path is absolute (below a mount
+		Long: longWithJSON(`List a folder on a volume the app has mounted. The path is absolute (below a mount
 path) or relative to the app's only volume; without one, the volume's top folder is listed.
 
-` + execHelpNote,
+`+execHelpNote,
+			`an array (empty: []), one object per entry: type (file, dir, link or other), size_bytes (null for a
+directory), modified_at (RFC 3339 UTC), name, path (the full path inside the app).`),
 		Example: "  heroctl volumes ls web --project shop\n  heroctl volumes ls web:/data/uploads --project shop",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -216,38 +217,28 @@ path) or relative to the app's only volume; without one, the volume's top folder
 			if err := runVolumeOp(ctx, deps, project, t, "list", nil, strings.NewReader(""), &out); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, listingJSON(path.Join(t.mount, t.rel), parseListing(out.String())))
+			}
 			return printListing(cmd.OutOrStdout(), out.String())
 		},
 	}
 	c.Flags().StringVar(&project, "project", "", "Project name (required)")
 	_ = c.MarkFlagRequired("project")
-	return c
+	return markJSON(c)
 }
 
+// printListing writes the listing as the table volumes ls prints. The TUI's Files
+// view reads it by position, so it must not change.
 func printListing(w io.Writer, out string) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "TYPE\tSIZE\tMODIFIED\tNAME")
-	for _, line := range strings.Split(out, "\n") {
-		parts := strings.SplitN(line, "|", 4)
-		if len(parts) != 4 {
-			continue
+	for _, e := range parseListing(out) {
+		shown := strconv.FormatInt(e.Size, 10)
+		if e.Kind == "dir" {
+			shown = "-"
 		}
-		size, err1 := strconv.ParseInt(parts[1], 10, 64)
-		mod, err2 := strconv.ParseInt(parts[2], 10, 64)
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		kind, shown := "file", strconv.FormatInt(size, 10)
-		switch parts[0] {
-		case "directory":
-			kind, shown = "dir", "-"
-		case "symbolic link":
-			kind = "link"
-		case "regular file", "regular empty file":
-		default:
-			kind = "other"
-		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", kind, shown, time.Unix(mod, 0).UTC().Format("2006-01-02 15:04"), parts[3])
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", e.Kind, shown, e.Modified.Format("2006-01-02 15:04"), e.Name)
 	}
 	return tw.Flush()
 }
@@ -257,11 +248,16 @@ func volumesCpCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "cp <source> <destination> --project <project>",
 		Short: "Copy a file to or from a volume of a running app",
-		Long: `Copy one file between this machine and a volume the app has mounted. One side is
+		Long: longWithJSON(`Copy one file between this machine and a volume the app has mounted. One side is
 <app>:<path>; "-" is stdin or stdout. Copying to a folder keeps the file name; an existing
 file is replaced.
 
-` + execHelpNote,
+`+execHelpNote,
+			`one object: app_name, project, direction (upload or download), source, destination. For an
+upload the source is the local file as given ("-": stdin) and the destination <app>:<full path>; for a
+download the source is <app>:<full path> and the destination the local file. "Copied to ..." stays on
+stderr. A download to "-" (the file on stdout) is refused with --json, before anything is sent: give a
+local path.`),
 		Example: "  heroctl volumes cp backup.sql web:/data/ --project shop\n" +
 			"  heroctl volumes cp web:/data/report.pdf . --project shop\n" +
 			"  heroctl volumes cp web:/data/app.log - --project shop | tail",
@@ -274,6 +270,8 @@ file is replaced.
 				return errors.New("one side must be <app>:<path> and the other a local file or -")
 			case dstRemote:
 				return upload(cmd, deps, project, args[0], dstApp, dstPath)
+			case jsonMode(cmd) && args[1] == "-":
+				return errors.New("heroctl volumes cp cannot write the file to stdout with --json; give a local path")
 			default:
 				return download(cmd, deps, project, srcApp, srcPath, args[1])
 			}
@@ -281,7 +279,7 @@ file is replaced.
 	}
 	c.Flags().StringVar(&project, "project", "", "Project name (required)")
 	_ = c.MarkFlagRequired("project")
-	return c
+	return markJSON(c)
 }
 
 func upload(cmd *cobra.Command, deps *Deps, project, local, app, remote string) error {
@@ -312,7 +310,11 @@ func upload(cmd *cobra.Command, deps *Deps, project, local, app, remote string) 
 	if err := runVolumeOp(ctx, deps, project, t, "write", []string{file}, in, io.Discard); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Copied to %s:%s\n", app, path.Join(t.mount, t.rel, file))
+	full := path.Join(t.mount, t.rel, file)
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Copied to %s:%s\n", app, full)
+	if jsonMode(cmd) {
+		return writeJSON(cmd, volumeCopiedJSON{AppName: app, Project: project, Direction: "upload", Source: local, Destination: app + ":" + full})
+	}
 	return nil
 }
 
@@ -361,6 +363,11 @@ func download(cmd *cobra.Command, deps *Deps, project, app, remote, local string
 		return err
 	}
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Copied to %s\n", local)
+	if jsonMode(cmd) {
+		return writeJSON(cmd, volumeCopiedJSON{
+			AppName: app, Project: project, Direction: "download", Source: app + ":" + path.Join(t.mount, t.rel), Destination: local,
+		})
+	}
 	return nil
 }
 
@@ -373,12 +380,13 @@ func volumesRmCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "rm <app>:<path> --project <project> [-r]",
 		Short: "Delete a file or folder on a volume of a running app",
-		Long: `Delete a file on a volume the app has mounted, or with -r a folder and everything in
+		Long: longWithJSON(`Delete a file on a volume the app has mounted, or with -r a folder and everything in
 it. Only a snapshot brings it back.
 
-` + confirmHelp("the file or folder") + `
+`+confirmHelp("the file or folder")+`
 
-` + execHelpNote,
+`+execHelpNote,
+			`one object: app_name, project, path (the full path inside the app), recursive, deleted (true).`),
 		Example: "  heroctl volumes rm web:/data/old.log --project shop\n  heroctl volumes rm web:/data/cache -r --project shop --yes",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -419,6 +427,9 @@ it. Only a snapshot brings it back.
 			if err := runVolumeOp(cmd.Context(), deps, project, parent, "delete", []string{name, flag}, strings.NewReader(""), io.Discard); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, fileRemovedJSON{AppName: app, Project: project, Path: path.Join(t.mount, t.rel), Recursive: recursive, Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted %s:%s\n", app, path.Join(t.mount, t.rel))
 			return nil
 		},
@@ -427,5 +438,5 @@ it. Only a snapshot brings it back.
 	c.Flags().BoolVarP(&recursive, "recursive", "r", false, "Delete a folder with everything in it")
 	_ = c.MarkFlagRequired("project")
 	yes = yesFlag(c, false)
-	return c
+	return markJSON(c)
 }

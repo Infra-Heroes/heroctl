@@ -128,7 +128,9 @@ func deploymentsStopCmd(deps *Deps) *cobra.Command {
 	stop := &cobra.Command{
 		Use:   "stop <app>",
 		Short: "Stop the active deployment for an app",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Stop the active deployment for an app.",
+			`one object: app_name, project, action ("stop").`),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := resolveProject(cmd.Context(), deps, stopProject)
 			if err != nil {
@@ -137,13 +139,16 @@ func deploymentsStopCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.StopDeployment(cmd.Context(), project.ID, args[0]); err != nil {
 				return fmt.Errorf("stop deployment: %w", err)
 			}
-			fmt.Printf("Deployment %q stopped.\n", args[0])
+			if jsonMode(cmd) {
+				return writeJSON(cmd, appActionJSON{AppName: args[0], Project: stopProject, Action: "stop"})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deployment %q stopped.\n", args[0])
 			return nil
 		},
 	}
 	stop.Flags().StringVar(&stopProject, "project", "", "Project name (required)")
 	_ = stop.MarkFlagRequired("project")
-	return stop
+	return markJSON(stop)
 }
 
 func deploymentsDeleteCmd(deps *Deps) *cobra.Command {
@@ -152,13 +157,13 @@ func deploymentsDeleteCmd(deps *Deps) *cobra.Command {
 	del := &cobra.Command{
 		Use:   "delete <app> --project <project> [--yes]",
 		Short: "Hard-delete a deployment (stops if running, removes all records)",
-		Long: `Hard-delete an app: stop it and remove it with all its deployments, its alert
+		Long: longWithJSON(`Hard-delete an app: stop it and remove it with all its deployments, its alert
 rules and its schedule. This cannot be undone. Its volumes are kept, stay
 available and are still billed; remove them with "heroctl volumes destroy".
 
 In a terminal the command names the app and project and asks first; anything
 but "y" or "yes" (including just Enter) aborts. Without a terminal it refuses
-and sends nothing, unless --yes is given.`,
+and sends nothing, unless --yes is given.`, "one object: app_name, project, deleted (true)."),
 		Example: `  heroctl deployments delete web --project shop
   heroctl deployments delete web --project shop --yes`,
 		Args: cobra.ExactArgs(1),
@@ -178,6 +183,9 @@ and sends nothing, unless --yes is given.`,
 			if err := deps.Client.DeleteDeployment(cmd.Context(), project.ID, app); err != nil {
 				return fmt.Errorf("delete deployment: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, appDeletedJSON{AppName: app, Project: deleteProject, Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deployment %s deleted.\n", app)
 			return nil
 		},
@@ -185,7 +193,7 @@ and sends nothing, unless --yes is given.`,
 	del.Flags().StringVar(&deleteProject, "project", "", "Project name (required)")
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation (for scripts)")
 	_ = del.MarkFlagRequired("project")
-	return del
+	return markJSON(del)
 }
 
 func deploymentsStartCmd(deps *Deps) *cobra.Command {
@@ -193,7 +201,9 @@ func deploymentsStartCmd(deps *Deps) *cobra.Command {
 	start := &cobra.Command{
 		Use:   "start <app>",
 		Short: "Start a stopped or failed deployment",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Start a stopped or failed deployment.",
+			"one object: deployment_id, app_name, project, status, url (https://..., null if private)."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := resolveProject(cmd.Context(), deps, startProject)
 			if err != nil {
@@ -203,16 +213,20 @@ func deploymentsStartCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("start deployment: %w", err)
 			}
-			fmt.Printf("Deployment %q started. Status: %s\n", d.AppName, d.Status)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newDeploymentStarted(d, args[0], startProject))
+			}
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(out, "Deployment %q started. Status: %s\n", d.AppName, d.Status)
 			if d.Hostname != "" {
-				fmt.Printf("URL: https://%s\n", d.Hostname)
+				_, _ = fmt.Fprintf(out, "URL: https://%s\n", d.Hostname)
 			}
 			return nil
 		},
 	}
 	start.Flags().StringVar(&startProject, "project", "", "Project name (required)")
 	_ = start.MarkFlagRequired("project")
-	return start
+	return markJSON(start)
 }
 
 func deploymentsRestartCmd(deps *Deps) *cobra.Command {
@@ -220,7 +234,9 @@ func deploymentsRestartCmd(deps *Deps) *cobra.Command {
 	restart := &cobra.Command{
 		Use:   "restart <app>",
 		Short: "Restart a running deployment in-place",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Restart a running deployment in-place.",
+			"one object: deployment_id, app_name, project, status, url (https://..., null if private)."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := resolveProject(cmd.Context(), deps, restartProject)
 			if err != nil {
@@ -230,16 +246,20 @@ func deploymentsRestartCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("restart deployment: %w", err)
 			}
-			fmt.Printf("Deployment %q restarted. Status: %s\n", d.AppName, d.Status)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newDeploymentStarted(d, args[0], restartProject))
+			}
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(out, "Deployment %q restarted. Status: %s\n", d.AppName, d.Status)
 			if d.Hostname != "" {
-				fmt.Printf("URL: https://%s\n", d.Hostname)
+				_, _ = fmt.Fprintf(out, "URL: https://%s\n", d.Hostname)
 			}
 			return nil
 		},
 	}
 	restart.Flags().StringVar(&restartProject, "project", "", "Project name (required)")
 	_ = restart.MarkFlagRequired("project")
-	return restart
+	return markJSON(restart)
 }
 
 func deploymentsUpdateCmd(deps *Deps) *cobra.Command {
@@ -249,7 +269,9 @@ func deploymentsUpdateCmd(deps *Deps) *cobra.Command {
 	update := &cobra.Command{
 		Use:   "update <app>",
 		Short: "Update CPU and/or memory resource limits for an app",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Update CPU and/or memory resource limits for an app.",
+			"one object: deployment_id, app_name, project, status, cpu, memory_mb, url (https://..., null if private)."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if updateCPU <= 0 && updateMemory <= 0 {
 				return fmt.Errorf("at least one of --cpu or --memory must be specified")
@@ -262,7 +284,13 @@ func deploymentsUpdateCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("update deployment resources: %w", err)
 			}
-			fmt.Printf("Deployment %q updated. CPU: %d, Memory MB: %d\n", d.AppName, d.CPU, d.MemoryMB)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, deploymentUpdatedJSON{
+					DeploymentID: strOrNil(d.ID), AppName: firstNonEmpty(d.AppName, args[0]), Project: updateProject,
+					Status: strOrNil(d.Status), CPU: d.CPU, MemoryMB: d.MemoryMB, URL: urlOf(d.Hostname),
+				})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deployment %q updated. CPU: %d, Memory MB: %d\n", d.AppName, d.CPU, d.MemoryMB)
 			return nil
 		},
 	}
@@ -270,5 +298,5 @@ func deploymentsUpdateCmd(deps *Deps) *cobra.Command {
 	_ = update.MarkFlagRequired("project")
 	update.Flags().IntVar(&updateCPU, "cpu", 0, "Number of vCPUs")
 	update.Flags().IntVar(&updateMemory, "memory", 0, "Memory in MB")
-	return update
+	return markJSON(update)
 }

@@ -124,10 +124,14 @@ func previewDeleteCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <preview>",
 		Short: "Delete a preview deployment and the databases it created",
-		Long: `Deletes <app>-<preview> (the app name is read from hero.toml in this directory)
+		Long: longWithJSON(`Deletes <app>-<preview> (the app name is read from hero.toml in this directory)
 and every managed database that was created for it, with its data. A preview that
 does not exist is not an error, so this is safe to run when a pull request is closed.
 It does not ask for confirmation, because CI runs it when a pull request closes.`,
+			`one object: app_name (the full name of the preview app), project, existed, deleted,
+databases_deleted and databases_left (arrays of database names, [] when none). When a
+database could not be deleted the result is still written, with an error field, and the
+exit status is 1.`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -165,33 +169,46 @@ It does not ask for confirmation, because CI runs it when a pull request closes.
 			}
 			// The app first: it is the part a deploy-scoped token may delete, and the
 			// part that runs and costs. The databases it created come after.
+			progress := progressOut(cmd)
 			if found {
 				if err := deps.Client.DeleteDeployment(ctx, project.ID, full); err != nil {
 					return fmt.Errorf("delete deployment: %w", err)
 				}
-				fmt.Printf("Preview %s deleted.\n", full)
+				_, _ = fmt.Fprintf(progress, "Preview %s deleted.\n", full)
 			} else {
-				fmt.Printf("Preview %s does not exist, nothing to delete.\n", full)
+				_, _ = fmt.Fprintf(progress, "Preview %s does not exist, nothing to delete.\n", full)
 			}
-			var left []string
+			result := previewDeletedJSON{
+				AppName: full, Project: projectName, Existed: found, Deleted: found,
+				DatabasesDeleted: []string{}, DatabasesLeft: []string{},
+			}
 			for _, d := range managedDatabases(all) {
 				if d.Labels[managed.LabelFor] != full {
 					continue
 				}
-				if err := destroyDatabase(ctx, deps, project.ID, d); err != nil {
-					fmt.Fprintf(os.Stderr, "Database %s was not deleted: %v\n", d.AppName, err)
-					left = append(left, d.AppName)
+				if _, err := destroyDatabase(ctx, progress, deps, project.ID, d); err != nil {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Database %s was not deleted: %v\n", d.AppName, err)
+					result.DatabasesLeft = append(result.DatabasesLeft, d.AppName)
 					continue
 				}
-				fmt.Printf("Database %s deleted.\n", d.AppName)
+				result.DatabasesDeleted = append(result.DatabasesDeleted, d.AppName)
+				_, _ = fmt.Fprintf(progress, "Database %s deleted.\n", d.AppName)
 			}
-			if len(left) > 0 {
-				return fmt.Errorf("the preview's database(s) %v are still there: deleting a database needs a token with scope all (a deploy token may delete the preview app only); run: heroctl db destroy <name> --project %s", left, projectName)
+			var failure error
+			if len(result.DatabasesLeft) > 0 {
+				failure = fmt.Errorf("the preview's database(s) %v are still there: deleting a database needs a token with scope all (a deploy token may delete the preview app only); run: heroctl db destroy <name> --project %s", result.DatabasesLeft, projectName)
+				msg := failure.Error()
+				result.Error = &msg
 			}
-			return nil
+			if jsonMode(cmd) {
+				if err := writeJSON(cmd, result); err != nil {
+					return err
+				}
+			}
+			return failure
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }

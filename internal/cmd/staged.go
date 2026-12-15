@@ -25,7 +25,9 @@ func deploymentsStagedCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "staged <app>",
 		Short: "Show the version waiting beside production (heroctl deploy --stage)",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Show the version waiting beside production (heroctl deploy --stage).",
+			"one object: deployment_id (of the staged deployment), app_name, project, image, live_image,\nnext_url, since. It fails, as without --json, when no version is staged."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, err := resolveProject(ctx, deps, projectName)
@@ -36,13 +38,19 @@ func deploymentsStagedCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("staged version of %s: %w", args[0], err)
 			}
-			fmt.Printf("Waiting:     %s\nProduction:  %s\nURL:         %s\nSince:       %s\n", s.Image, s.LiveImage, s.NextURL, s.Since)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, stagedVersionJSON{
+					DeploymentID: strOrNil(s.ID), AppName: args[0], Project: projectName, Image: strOrNil(s.Image),
+					LiveImage: strOrNil(s.LiveImage), NextURL: strOrNil(s.NextURL), Since: strOrNil(s.Since),
+				})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Waiting:     %s\nProduction:  %s\nURL:         %s\nSince:       %s\n", s.Image, s.LiveImage, s.NextURL, s.Since)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func deploymentsDecideCmd(deps *Deps, decision, short, done string) *cobra.Command {
@@ -50,6 +58,7 @@ func deploymentsDecideCmd(deps *Deps, decision, short, done string) *cobra.Comma
 	cmd := &cobra.Command{
 		Use:   decision + " <app>",
 		Short: short,
+		Long:  longWithJSON(short+".", "one object: app_name, project, action (\""+decision+"\")."),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -60,11 +69,14 @@ func deploymentsDecideCmd(deps *Deps, decision, short, done string) *cobra.Comma
 			if err := deps.Client.DecideStagedDeployment(ctx, project.ID, args[0], decision); err != nil {
 				return fmt.Errorf("%s %s: %w", decision, args[0], err)
 			}
-			fmt.Printf(done+"\n", args[0])
+			if jsonMode(cmd) {
+				return writeJSON(cmd, appActionJSON{AppName: args[0], Project: projectName, Action: decision})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), done+"\n", args[0])
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }

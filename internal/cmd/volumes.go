@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -39,6 +38,7 @@ func volumesCreateCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Create a new volume for a project",
+		Long:  longWithJSON("Create a new volume for a project.", volumeJSONHelp+" It also has project."),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -57,7 +57,10 @@ func volumesCreateCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("create volume: %w", err)
 			}
 
-			fmt.Printf("Volume %q created (%d GB) — ID: %s\n", vol.Name, vol.SizeGB, vol.ID)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, volumeCreatedJSON{volumeJSON: newVolumeJSON(*vol), Project: projectName})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q created (%d GB) — ID: %s\n", vol.Name, vol.SizeGB, vol.ID)
 			return nil
 		},
 	}
@@ -67,8 +70,12 @@ func volumesCreateCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().IntVar(&sizeGB, "size", 0, "Volume size in gigabytes (required)")
 	_ = cmd.MarkFlagRequired("size")
 
-	return cmd
+	return markJSON(cmd)
 }
+
+// volumeJSONHelp names the fields of a volume in the help of volumes create and list.
+const volumeJSONHelp = `one object: volume_id, name, size_gb, status, attached_deployment_id (null when
+free), mount_path (null when free), created_at.`
 
 func volumesListCmd(deps *Deps) *cobra.Command {
 	var projectName string
@@ -76,7 +83,9 @@ func volumesListCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List all volumes for a project",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("List all volumes for a project.",
+			"an array (empty: []), one object per volume: volume_id, name, size_gb, status, attached_deployment_id (null when\nfree), mount_path (null when free), created_at."),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 
@@ -90,12 +99,20 @@ func volumesListCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("list volumes: %w", err)
 			}
 
+			if jsonMode(cmd) {
+				rows := make([]volumeJSON, 0, len(vols))
+				for _, v := range vols {
+					rows = append(rows, newVolumeJSON(v))
+				}
+				return writeJSON(cmd, rows)
+			}
+
 			if len(vols) == 0 {
-				fmt.Printf("No volumes. Create one with: heroctl volumes create <name> --size <gb> --project %s\n", projectName)
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "No volumes. Create one with: heroctl volumes create <name> --size <gb> --project %s\n", projectName)
 				return nil
 			}
 
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "NAME\tSIZE\tSTATUS\tATTACHED TO\tCREATED")
 			for _, v := range vols {
 				attachedTo := "-"
@@ -112,7 +129,7 @@ func volumesListCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 
-	return cmd
+	return markJSON(cmd)
 }
 
 func volumesDestroyCmd(deps *Deps) *cobra.Command {
@@ -122,9 +139,9 @@ func volumesDestroyCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "destroy <name>",
 		Short: "Destroy a volume (permanently deletes the block device)",
-		Long: `Destroys a volume: its block device and everything on it. This cannot be undone.
+		Long: longWithJSON(`Destroys a volume: its block device and everything on it. This cannot be undone.
 
-` + confirmHelp("the volume and its size"),
+`+confirmHelp("the volume and its size"), "one object: volume_id, name, project, destroyed (true)."),
 		Example: `  heroctl volumes destroy data --project app
   heroctl volumes destroy data --project app --yes`,
 		Args: cobra.ExactArgs(1),
@@ -171,6 +188,9 @@ func volumesDestroyCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("destroy volume: %w", err)
 			}
 
+			if jsonMode(cmd) {
+				return writeJSON(cmd, volumeDestroyedJSON{VolumeID: target.ID, Name: name, Project: projectName, Destroyed: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q destroyed.\n", name)
 			return nil
 		},
@@ -180,7 +200,7 @@ func volumesDestroyCmd(deps *Deps) *cobra.Command {
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, true)
 
-	return cmd
+	return markJSON(cmd)
 }
 
 func volumesResizeCmd(deps *Deps) *cobra.Command {
@@ -189,9 +209,11 @@ func volumesResizeCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "resize <name>",
 		Short: "Make a volume larger",
-		Long: `Grows a volume to the given size in GB. A volume can only be made larger, never
+		Long: longWithJSON(`Grows a volume to the given size in GB. A volume can only be made larger, never
 smaller: shrinking would cut off whatever is written past the new end. The
 filesystem on it grows with it when the volume is next mounted.`,
+			`one object: volume_id, name, project, old_size_gb, size_gb, changed. changed is false, and nothing
+is sent, when the volume already has that size.`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -205,14 +227,22 @@ filesystem on it grows with it when the volume is next mounted.`,
 			if size < vol.SizeGB {
 				return fmt.Errorf("volume %q is %d GB; a volume cannot be made smaller (asked for %d GB)", vol.Name, vol.SizeGB, size)
 			}
+			result := volumeResizedJSON{VolumeID: vol.ID, Name: vol.Name, Project: projectName, OldSizeGB: vol.SizeGB, SizeGB: size}
 			if size == vol.SizeGB {
-				fmt.Printf("Volume %q is already %d GB.\n", vol.Name, vol.SizeGB)
+				if jsonMode(cmd) {
+					return writeJSON(cmd, result)
+				}
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q is already %d GB.\n", vol.Name, vol.SizeGB)
 				return nil
 			}
 			if err := deps.Client.ResizeVolume(ctx, project.ID, vol.ID, size); err != nil {
 				return fmt.Errorf("resize volume: %w", err)
 			}
-			fmt.Printf("Volume %q grown from %d GB to %d GB.\n", vol.Name, vol.SizeGB, size)
+			if jsonMode(cmd) {
+				result.Changed = true
+				return writeJSON(cmd, result)
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q grown from %d GB to %d GB.\n", vol.Name, vol.SizeGB, size)
 			return nil
 		},
 	}
@@ -220,5 +250,5 @@ filesystem on it grows with it when the volume is next mounted.`,
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().IntVar(&size, "size", 0, "New size in GB (required)")
 	_ = cmd.MarkFlagRequired("size")
-	return cmd
+	return markJSON(cmd)
 }

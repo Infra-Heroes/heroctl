@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -115,7 +114,11 @@ func networkShowCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show",
 		Short: "Show the project's outbound list",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("Show the project's outbound list.",
+			`one object, the saved state: project, mode (allow, deny or off), blocked_by_operator, rules. Each rule:
+target, proto (tcp or udp, null for both), port (null for every port), addresses (what a hostname
+resolved to, [] when none), stale (the addresses are the last known ones, the lookup failed).`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			project, err := resolveProject(ctx, deps, projectName)
@@ -126,12 +129,15 @@ func networkShowCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("get network: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newEgressJSON(e))
+			}
 			printEgress(cmd.OutOrStdout(), e)
 			return nil
 		},
 	}
 	projectFlag(cmd, &projectName)
-	return cmd
+	return markJSON(cmd)
 }
 
 func networkSetCmd(deps *Deps) *cobra.Command {
@@ -140,7 +146,11 @@ func networkSetCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set",
 		Short: "Replace the project's outbound list",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("Replace the project's outbound list.",
+			`one object, the saved state: project, mode (allow, deny or off), blocked_by_operator, rules. Each rule:
+target, proto (tcp or udp, null for both), port (null for every port), addresses (what a hostname
+resolved to, [] when none), stale (the addresses are the last known ones, the lookup failed).`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			parsed, err := parseRules(rules)
 			if err != nil {
@@ -159,14 +169,14 @@ func networkSetCmd(deps *Deps) *cobra.Command {
 				}
 				parsed = cur.Rules
 			}
-			return saveEgress(ctx, cmd.OutOrStdout(), deps, project.ID, mode, parsed)
+			return saveEgress(cmd, deps, project.ID, mode, parsed)
 		},
 	}
 	projectFlag(cmd, &projectName)
 	cmd.Flags().StringVar(&mode, "mode", "", "allow, deny or off (required)")
 	cmd.Flags().StringArrayVar(&rules, "rule", nil, "A destination, e.g. api.openai.com:443 or 10.0.0.0/8 (repeatable)")
 	_ = cmd.MarkFlagRequired("mode")
-	return cmd
+	return markJSON(cmd)
 }
 
 // networkEditCmd adds rules to, or removes them from, the list, keeping the mode.
@@ -179,7 +189,10 @@ func networkEditCmd(deps *Deps, add bool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
-		Args:  cobra.MinimumNArgs(1),
+		Long: longWithJSON(short+".", `one object, the saved state: project, mode (allow, deny or off), blocked_by_operator, rules. Each rule:
+target, proto (tcp or udp, null for both), port (null for every port), addresses (what a hostname
+resolved to, [] when none), stale (the addresses are the last known ones, the lookup failed).`),
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			given, err := parseRules(args)
 			if err != nil {
@@ -198,11 +211,11 @@ func networkEditCmd(deps *Deps, add bool) *cobra.Command {
 			if !add && len(rules) == len(cur.Rules) {
 				return fmt.Errorf("none of these is on the list")
 			}
-			return saveEgress(ctx, cmd.OutOrStdout(), deps, project.ID, cur.Mode, rules)
+			return saveEgress(cmd, deps, project.ID, cur.Mode, rules)
 		},
 	}
 	projectFlag(cmd, &projectName)
-	return cmd
+	return markJSON(cmd)
 }
 
 func editRules(cur, given []client.EgressRule, add bool) []client.EgressRule {
@@ -231,13 +244,45 @@ func editRules(cur, given []client.EgressRule, add bool) []client.EgressRule {
 	return out
 }
 
-func saveEgress(ctx context.Context, out io.Writer, deps *Deps, projectID, mode string, rules []client.EgressRule) error {
-	e, err := deps.Client.SetProjectEgress(ctx, projectID, mode, rules)
+func saveEgress(cmd *cobra.Command, deps *Deps, projectID, mode string, rules []client.EgressRule) error {
+	e, err := deps.Client.SetProjectEgress(cmd.Context(), projectID, mode, rules)
 	if err != nil {
 		return fmt.Errorf("set network: %w", err)
 	}
-	printEgress(out, e)
+	if jsonMode(cmd) {
+		return writeJSON(cmd, newEgressJSON(e))
+	}
+	printEgress(cmd.OutOrStdout(), e)
 	return nil
+}
+
+// egressJSON is the result of every network command: the saved state.
+type egressJSON struct {
+	Project           string           `json:"project"`
+	Mode              string           `json:"mode"`
+	BlockedByOperator bool             `json:"blocked_by_operator"`
+	Rules             []egressRuleJSON `json:"rules"`
+}
+
+type egressRuleJSON struct {
+	Target    string   `json:"target"`
+	Proto     *string  `json:"proto"`
+	Port      *int     `json:"port"`
+	Addresses []string `json:"addresses"`
+	Stale     bool     `json:"stale"`
+}
+
+func newEgressJSON(e *client.ProjectEgress) egressJSON {
+	out := egressJSON{Project: e.Project, Mode: e.Mode, BlockedByOperator: e.BlockedByOperator, Rules: make([]egressRuleJSON, 0, len(e.Rules))}
+	for _, r := range e.Rules {
+		rule := egressRuleJSON{Target: r.Target, Proto: strOrNil(r.Proto), Addresses: append([]string{}, r.Addresses...), Stale: r.Stale}
+		if r.Port != 0 {
+			port := r.Port
+			rule.Port = &port
+		}
+		out.Rules = append(out.Rules, rule)
+	}
+	return out
 }
 
 var modeText = map[string]string{

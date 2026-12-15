@@ -68,8 +68,9 @@ func sandboxCreateCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "create <name> --project <project> [--cpu N] [--memory MB] [--disk GB] [--secret KEY ...]",
 		Short: "Create a sandbox",
-		Long: `Create a sandbox. Without flags the server picks its defaults (1 vCPU, 2048 MB memory,
+		Long: longWithJSON(`Create a sandbox. Without flags the server picks its defaults (1 vCPU, 2048 MB memory,
 20 GB disk). Each --secret KEY puts the project secret KEY into the sandbox's environment.`,
+			"one object: name, deployment_id, project, status."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
@@ -90,10 +91,14 @@ func sandboxCreateCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := deps.Client.CreateSandbox(cmd.Context(), p.ID, client.CreateSandboxRequest{
+			created, err := deps.Client.CreateSandbox(cmd.Context(), p.ID, client.CreateSandboxRequest{
 				AppName: name, CPU: cpu, MemoryMB: memory, DiskGB: disk, Env: env,
-			}); err != nil {
+			})
+			if err != nil {
 				return deploymentError(err, project)
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, sandboxCreatedJSON{Name: name, DeploymentID: strOrNil(created.ID), Project: project, Status: strOrNil(created.Status)})
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q created. Open it with: heroctl sandbox console %s --project %s\n", name, name, project)
 			return nil
@@ -104,7 +109,47 @@ func sandboxCreateCmd(deps *Deps) *cobra.Command {
 	c.Flags().IntVar(&memory, "memory", 0, "Memory in MB (server default if unset)")
 	c.Flags().IntVar(&disk, "disk", 0, "Disk size in GB (server default if unset)")
 	c.Flags().StringArrayVar(&secrets, "secret", nil, "Project secret to put in the environment, by key (repeatable)")
-	return c
+	return markJSON(c)
+}
+
+// The JSON results of the sandbox commands. They never hold the environment.
+
+type sandboxCreatedJSON struct {
+	Name         string  `json:"name"`
+	DeploymentID *string `json:"deployment_id"`
+	Project      string  `json:"project"`
+	Status       *string `json:"status"`
+}
+
+type sandboxRowJSON struct {
+	Name         string  `json:"name"`
+	DeploymentID *string `json:"deployment_id"`
+	Status       *string `json:"status"`
+	CPU          int32   `json:"cpu"`
+	MemoryMB     int32   `json:"memory_mb"`
+	CreatedAt    *string `json:"created_at"`
+}
+
+// sandboxActionJSON is the result of start and stop. A stop answers with no
+// deployment, so its ID and status are null.
+type sandboxActionJSON struct {
+	Name         string  `json:"name"`
+	Project      string  `json:"project"`
+	DeploymentID *string `json:"deployment_id"`
+	Status       *string `json:"status"`
+	Action       string  `json:"action"`
+}
+
+type sandboxDeletedJSON struct {
+	Name    string `json:"name"`
+	Project string `json:"project"`
+	Deleted bool   `json:"deleted"`
+}
+
+type sandboxResetJSON struct {
+	Name    string `json:"name"`
+	Project string `json:"project"`
+	Reset   bool   `json:"reset"`
 }
 
 func sandboxListCmd(deps *Deps) *cobra.Command {
@@ -112,7 +157,9 @@ func sandboxListCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "list --project <project>",
 		Short: "List the sandboxes of a project",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("List the sandboxes of a project.",
+			"an array (empty: []), one object per sandbox: name, deployment_id, status, cpu, memory_mb, created_at."),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := resolveProject(cmd.Context(), deps, project)
 			if err != nil {
@@ -121,6 +168,18 @@ func sandboxListCmd(deps *Deps) *cobra.Command {
 			ds, err := deps.Client.ListDeployments(cmd.Context(), p.ID)
 			if err != nil {
 				return fmt.Errorf("list sandboxes: %w", err)
+			}
+			if jsonMode(cmd) {
+				rows := []sandboxRowJSON{}
+				for _, d := range ds {
+					if d.Kind == sandboxKind {
+						rows = append(rows, sandboxRowJSON{
+							Name: d.AppName, DeploymentID: strOrNil(d.ID), Status: strOrNil(d.Status),
+							CPU: d.CPU, MemoryMB: d.MemoryMB, CreatedAt: strOrNil(d.CreatedAt),
+						})
+					}
+				}
+				return writeJSON(cmd, rows)
 			}
 			out := cmd.OutOrStdout()
 			w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -143,7 +202,7 @@ func sandboxListCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	projectFlag(c, &project)
-	return c
+	return markJSON(c)
 }
 
 // sandboxLifecycleCmd builds "start" or "stop".
@@ -152,26 +211,39 @@ func sandboxLifecycleCmd(deps *Deps, verb string) *cobra.Command {
 	c := &cobra.Command{
 		Use:   verb + " <name> --project <project>",
 		Short: map[string]string{"start": "Start a stopped sandbox", "stop": "Stop a sandbox (files are kept, running processes end)"}[verb],
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON(map[string]string{"start": "Start a stopped sandbox.", "stop": "Stop a sandbox (files are kept, running processes end)."}[verb],
+			map[string]string{
+				"start": `one object: name, project, deployment_id, status (of the deployment the start answered with), action ("start").`,
+				"stop":  `one object: name, project, deployment_id (null: a stop answers with none), status (null), action ("stop").`,
+			}[verb]),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := resolveProject(cmd.Context(), deps, project)
 			if err != nil {
 				return err
 			}
+			result := sandboxActionJSON{Name: args[0], Project: project, Action: verb}
 			if verb == "start" {
-				_, err = deps.Client.StartDeployment(cmd.Context(), p.ID, args[0])
+				var started *client.DeploymentCreated
+				started, err = deps.Client.StartDeployment(cmd.Context(), p.ID, args[0])
+				if err == nil {
+					result.DeploymentID, result.Status = strOrNil(started.ID), strOrNil(started.Status)
+				}
 			} else {
 				err = deps.Client.StopDeployment(cmd.Context(), p.ID, args[0])
 			}
 			if err != nil {
 				return fmt.Errorf("%s sandbox: %w", verb, err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, result)
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q: %s requested.\n", args[0], verb)
 			return nil
 		},
 	}
 	projectFlag(c, &project)
-	return c
+	return markJSON(c)
 }
 
 // confirmDestructive asks for confirmation unless yes is set. It needs a terminal to ask
@@ -223,7 +295,9 @@ func sandboxDeleteCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "delete <name> --project <project> [--yes]",
 		Short: "Delete a sandbox and everything on its disk",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Delete a sandbox and everything on its disk. This cannot be undone. It asks first; without a terminal it refuses unless --yes is given.",
+			"one object: name, project, deleted (true)."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ok, err := confirmDestructive(cmd, yes, "delete", fmt.Sprintf("Delete sandbox %q and everything on its disk? This cannot be undone.", args[0]),
 				fmt.Sprintf("heroctl sandbox delete %s --project %s --yes", args[0], project))
@@ -237,13 +311,16 @@ func sandboxDeleteCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.DeleteDeployment(cmd.Context(), p.ID, args[0]); err != nil {
 				return fmt.Errorf("delete sandbox: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, sandboxDeletedJSON{Name: args[0], Project: project, Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q deleted.\n", args[0])
 			return nil
 		},
 	}
 	projectFlag(c, &project)
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation")
-	return c
+	return markJSON(c)
 }
 
 func sandboxResetCmd(deps *Deps) *cobra.Command {
@@ -252,8 +329,9 @@ func sandboxResetCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "reset <name> --project <project> [--yes]",
 		Short: "Replace a stopped sandbox's disk with a fresh copy of the current base image",
-		Long: `Delete the sandbox's disk and clone it again from the current base image. Everything
+		Long: longWithJSON(`Delete the sandbox's disk and clone it again from the current base image. Everything
 you changed on the filesystem is lost. Only a stopped sandbox can be reset: stop it first.`,
+			"one object: name, project, reset (true)."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ok, err := confirmDestructive(cmd, yes, "reset", fmt.Sprintf("Reset sandbox %q? Everything on its disk is replaced by a fresh base image.", args[0]),
@@ -268,13 +346,16 @@ you changed on the filesystem is lost. Only a stopped sandbox can be reset: stop
 			if err := deps.Client.ResetDeployment(cmd.Context(), p.ID, args[0]); err != nil {
 				return fmt.Errorf("reset sandbox: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, sandboxResetJSON{Name: args[0], Project: project, Reset: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q reset. Start it with: heroctl sandbox start %s --project %s\n", args[0], args[0], project)
 			return nil
 		},
 	}
 	projectFlag(c, &project)
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation")
-	return c
+	return markJSON(c)
 }
 
 func sandboxConsoleCmd(deps *Deps) *cobra.Command {

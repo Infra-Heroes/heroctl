@@ -32,7 +32,10 @@ func secretsSetCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set <key>",
 		Short: "Set a secret (asked for hidden on a terminal, or read from a pipe)",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON(`Set a secret of a project. The value is asked for with the input hidden on a terminal,
+or read from stdin when it is a pipe or a file: printf %s "$VALUE" | heroctl secrets set KEY`,
+			"one object: key, project, set (true). Never the value. The hidden prompt, if any, goes to stderr."),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			key := args[0]
@@ -51,7 +54,10 @@ func secretsSetCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("set secret: %w", err)
 			}
 
-			fmt.Printf("Secret %q set.\n", key)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, secretSetJSON{Key: key, Project: projectName, Set: true})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Secret %q set.\n", key)
 			return nil
 		},
 	}
@@ -59,7 +65,27 @@ func secretsSetCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 
-	return cmd
+	return markJSON(cmd)
+}
+
+// secretSetJSON, secretRowJSON and secretDeletedJSON are the JSON results of the
+// secrets commands. None of them holds a value: the API never returns one.
+type secretSetJSON struct {
+	Key     string `json:"key"`
+	Project string `json:"project"`
+	Set     bool   `json:"set"`
+}
+
+type secretRowJSON struct {
+	SecretID  string  `json:"secret_id"`
+	Key       string  `json:"key"`
+	CreatedAt *string `json:"created_at"`
+}
+
+type secretDeletedJSON struct {
+	Key     string `json:"key"`
+	Project string `json:"project"`
+	Deleted bool   `json:"deleted"`
 }
 
 func secretsListCmd(deps *Deps) *cobra.Command {
@@ -68,7 +94,9 @@ func secretsListCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List secret keys for a project (values are never shown)",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("List secret keys for a project (values are never shown).",
+			"an array (empty: []), one object per secret: secret_id, key, created_at. No values."),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 
@@ -82,12 +110,20 @@ func secretsListCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("list secrets: %w", err)
 			}
 
+			if jsonMode(cmd) {
+				rows := make([]secretRowJSON, 0, len(secrets))
+				for _, s := range secrets {
+					rows = append(rows, secretRowJSON{SecretID: s.ID, Key: s.Key, CreatedAt: strOrNil(s.CreatedAt)})
+				}
+				return writeJSON(cmd, rows)
+			}
+
 			if len(secrets) == 0 {
-				fmt.Printf("No secrets. Set one with: heroctl secrets set <key> --project %s\n", projectName)
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "No secrets. Set one with: heroctl secrets set <key> --project %s\n", projectName)
 				return nil
 			}
 
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "KEY\tCREATED")
 			for _, s := range secrets {
 				_, _ = fmt.Fprintf(w, "%s\t%s\n", s.Key, s.CreatedAt)
@@ -99,7 +135,7 @@ func secretsListCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 
-	return cmd
+	return markJSON(cmd)
 }
 
 func secretsDeleteCmd(deps *Deps) *cobra.Command {
@@ -109,9 +145,9 @@ func secretsDeleteCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <key>",
 		Short: "Delete a secret from a project",
-		Long: `Deletes a secret of a project. Its value cannot be recovered.
+		Long: longWithJSON(`Deletes a secret of a project. Its value cannot be recovered.
 
-` + confirmHelp("the secret"),
+`+confirmHelp("the secret"), "one object: key, project, deleted (true)."),
 		Example: `  heroctl secrets delete DATABASE_URL --project shop
   heroctl secrets delete DATABASE_URL --project shop --yes`,
 		Args: cobra.ExactArgs(1),
@@ -137,6 +173,9 @@ func secretsDeleteCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("delete secret: %w", err)
 			}
 
+			if jsonMode(cmd) {
+				return writeJSON(cmd, secretDeletedJSON{Key: key, Project: projectName, Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Secret %q deleted.\n", key)
 			return nil
 		},
@@ -146,7 +185,7 @@ func secretsDeleteCmd(deps *Deps) *cobra.Command {
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, false)
 
-	return cmd
+	return markJSON(cmd)
 }
 
 // readSecretValue reads a secret's value. On a terminal it asks, with the input hidden.

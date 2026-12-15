@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 
@@ -16,7 +17,7 @@ func deploymentsScheduleCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "schedule <app>",
 		Short: "Show or set when a deployment is stopped and started",
-		Long: `A timetable stops a deployment at one time and starts it at another, for
+		Long: longWithJSON(`A timetable stops a deployment at one time and starts it at another, for
 example to shut a staging app down overnight and at weekends. Times are cron
 expressions (minute hour day-of-month month day-of-week) in the given timezone.
 
@@ -30,6 +31,10 @@ Without flags the timetable is shown.
 
 Only a deployment that scales to zero is woken by traffic; a scheduled stop holds
 until the schedule (or you) starts it again.`,
+			`one object, for showing, setting and removing alike: app_name, project, enabled,
+start_cron, stop_cron, timezone (null when unset), next_start_at, next_stop_at (null
+when the API gives none), removed. With no schedule the crons are null. With --remove
+everything but app_name and project is null, enabled is false and removed is true.`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -53,7 +58,10 @@ until the schedule (or you) starts it again.`,
 				if err := deps.Client.DeleteDeploymentSchedule(ctx, project.ID, app); err != nil {
 					return fmt.Errorf("remove schedule: %w", err)
 				}
-				fmt.Printf("Schedule of %q removed.\n", app)
+				if jsonMode(cmd) {
+					return writeJSON(cmd, scheduleJSON{AppName: app, Project: projectName, Removed: true})
+				}
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Schedule of %q removed.\n", app)
 				return nil
 
 			case changing:
@@ -89,7 +97,10 @@ until the schedule (or you) starts it again.`,
 				if err != nil {
 					return fmt.Errorf("save schedule: %w", err)
 				}
-				printSchedule(app, got)
+				if jsonMode(cmd) {
+					return writeJSON(cmd, newScheduleJSON(app, projectName, got))
+				}
+				printSchedule(cmd.OutOrStdout(), app, got)
 				return nil
 
 			default:
@@ -97,7 +108,10 @@ until the schedule (or you) starts it again.`,
 				if err != nil {
 					return fmt.Errorf("read schedule: %w", err)
 				}
-				printSchedule(app, got)
+				if jsonMode(cmd) {
+					return writeJSON(cmd, newScheduleJSON(app, projectName, got))
+				}
+				printSchedule(cmd.OutOrStdout(), app, got)
 				return nil
 			}
 		},
@@ -110,12 +124,12 @@ until the schedule (or you) starts it again.`,
 	cmd.Flags().BoolVar(&on, "on", false, "Resume a paused schedule")
 	cmd.Flags().BoolVar(&off, "off", false, "Pause the schedule, keeping its times")
 	cmd.Flags().BoolVar(&remove, "remove", false, "Delete the schedule")
-	return cmd
+	return markJSON(cmd)
 }
 
-func printSchedule(app string, s *client.DeploymentSchedule) {
+func printSchedule(w io.Writer, app string, s *client.DeploymentSchedule) {
 	if s.StopCron == "" && s.StartCron == "" {
-		fmt.Printf("%s has no schedule. Set one with: heroctl deployments schedule %s --project <project> --stop \"0 20 * * *\" --start \"0 7 * * *\"\n", app, app)
+		_, _ = fmt.Fprintf(w, "%s has no schedule. Set one with: heroctl deployments schedule %s --project <project> --stop \"0 20 * * *\" --start \"0 7 * * *\"\n", app, app)
 		return
 	}
 	state := "active"
@@ -126,19 +140,19 @@ func printSchedule(app string, s *client.DeploymentSchedule) {
 	if tz == "" {
 		tz = "UTC"
 	}
-	fmt.Printf("Schedule of %s (%s, %s):\n", app, state, tz)
+	_, _ = fmt.Fprintf(w, "Schedule of %s (%s, %s):\n", app, state, tz)
 	if s.StopCron != "" {
-		fmt.Printf("  stop   %s", s.StopCron)
+		_, _ = fmt.Fprintf(w, "  stop   %s", s.StopCron)
 		if s.Enabled && s.NextStopAt != nil {
-			fmt.Printf("   next: %s", *s.NextStopAt)
+			_, _ = fmt.Fprintf(w, "   next: %s", *s.NextStopAt)
 		}
-		fmt.Println()
+		_, _ = fmt.Fprintln(w)
 	}
 	if s.StartCron != "" {
-		fmt.Printf("  start  %s", s.StartCron)
+		_, _ = fmt.Fprintf(w, "  start  %s", s.StartCron)
 		if s.Enabled && s.NextStartAt != nil {
-			fmt.Printf("   next: %s", *s.NextStartAt)
+			_, _ = fmt.Fprintf(w, "   next: %s", *s.NextStartAt)
 		}
-		fmt.Println()
+		_, _ = fmt.Fprintln(w)
 	}
 }

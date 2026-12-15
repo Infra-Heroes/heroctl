@@ -66,7 +66,10 @@ func domainsListCmd(deps *Deps) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "list --project <project>",
 		Short: "List the addresses of the project's apps, the platform's and your own",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("List the addresses of the project's apps, the platform's and your own.",
+			`an array (empty: []), one object per address: domain, app_name, kind (platform or custom),
+url (https://<domain>).`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := resolveProject(cmd.Context(), deps, project)
 			if err != nil {
@@ -77,6 +80,13 @@ func domainsListCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("list deployments: %w", err)
 			}
 			rows := projectDomains(ds)
+			if jsonMode(cmd) {
+				out := make([]domainRowJSON, 0, len(rows))
+				for _, r := range rows {
+					out = append(out, domainRowJSON{Domain: r.Domain, AppName: r.App, Kind: r.Kind, URL: "https://" + r.Domain})
+				}
+				return writeJSON(cmd, out)
+			}
 			if len(rows) == 0 {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No addresses. Apps get one when they are deployed with a port.")
 				return nil
@@ -91,7 +101,15 @@ func domainsListCmd(deps *Deps) *cobra.Command {
 	}
 	c.Flags().StringVar(&project, "project", "", "Project name (required)")
 	_ = c.MarkFlagRequired("project")
-	return c
+	return markJSON(c)
+}
+
+// domainRowJSON is one address of domains list.
+type domainRowJSON struct {
+	Domain  string `json:"domain"`
+	AppName string `json:"app_name"`
+	Kind    string `json:"kind"`
+	URL     string `json:"url"`
 }
 
 // chooseReplica asks which of several running replicas to connect to.

@@ -171,7 +171,11 @@ func jobsListCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the scheduled jobs of a project",
-		Args:  cobra.NoArgs,
+		Long: longWithJSON("List the scheduled jobs of a project.",
+			`an array (empty: []), one object per job: app_name (the job's deployment, the name the other
+jobs commands take), job_name, for_app (the app the job belongs to), schedule, timezone (UTC when
+unset), timeout, status; job_name, for_app and timeout are null when unset.`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			project, err := resolveProject(cmd.Context(), deps, projectName)
 			if err != nil {
@@ -182,6 +186,17 @@ func jobsListCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("list deployments: %w", err)
 			}
 			jobs := scheduledJobs(all)
+			if jsonMode(cmd) {
+				rows := make([]jobJSON, 0, len(jobs))
+				for _, d := range jobs {
+					rows = append(rows, jobJSON{
+						AppName: d.AppName, JobName: strOrNil(d.Labels[labelJobName]), ForApp: strOrNil(d.Labels[labelJobFor]),
+						Schedule: d.Labels[labelJobSchedule], Timezone: firstNonEmpty(d.Labels[labelJobTimezone], "UTC"),
+						Timeout: strOrNil(d.Labels[labelJobTimeout]), Status: strOrNil(d.Status),
+					})
+				}
+				return writeJSON(cmd, rows)
+			}
 			if len(jobs) == 0 {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No scheduled jobs. Add a [[jobs]] entry to hero.toml and deploy.")
 				return nil
@@ -200,7 +215,48 @@ func jobsListCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
+}
+
+// jobJSON is one job of jobs list.
+type jobJSON struct {
+	AppName  string  `json:"app_name"`
+	JobName  *string `json:"job_name"`
+	ForApp   *string `json:"for_app"`
+	Schedule string  `json:"schedule"`
+	Timezone string  `json:"timezone"`
+	Timeout  *string `json:"timeout"`
+	Status   *string `json:"status"`
+}
+
+// jobRunJSON is the result of jobs run. The API returns no ID of the run.
+type jobRunJSON struct {
+	AppName     string `json:"app_name"`
+	Project     string `json:"project"`
+	Started     bool   `json:"started"`
+	LogsCommand string `json:"logs_command"`
+}
+
+// jobRunsRowJSON is one run of jobs runs.
+type jobRunsRowJSON struct {
+	RunID     string  `json:"run_id"`
+	StartedAt string  `json:"started_at"`
+	EndedAt   *string `json:"ended_at"`
+	Seconds   *int64  `json:"seconds"`
+	ExitCode  *int    `json:"exit_code"`
+}
+
+func jobRunsJSON(runs []client.JobRun) []jobRunsRowJSON {
+	out := make([]jobRunsRowJSON, 0, len(runs))
+	for _, r := range runs {
+		row := jobRunsRowJSON{RunID: r.Run, StartedAt: r.Started.UTC().Format(time.RFC3339), Seconds: r.Seconds, ExitCode: r.ExitCode}
+		if r.Ended != nil {
+			ended := r.Ended.UTC().Format(time.RFC3339)
+			row.EndedAt = &ended
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 func jobsRunCmd(deps *Deps) *cobra.Command {
@@ -208,8 +264,10 @@ func jobsRunCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run <job>",
 		Short: "Start a run of a job now",
-		Long:  "Starts a run right away, outside the schedule. <job> is the name shown by \"heroctl jobs list\". A run that is still going is not started a second time.",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Starts a run right away, outside the schedule. <job> is the name shown by \"heroctl jobs list\". A run that is still going is not started a second time.",
+			`one object: app_name (the job), project, started (true), logs_command (the command that follows the
+run). The API returns no ID of the run.`),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := resolveProject(cmd.Context(), deps, projectName)
 			if err != nil {
@@ -218,13 +276,17 @@ func jobsRunCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.RunJob(cmd.Context(), project.ID, args[0]); err != nil {
 				return fmt.Errorf("run job: %w", err)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Run of %s started. Follow it with: heroctl logs %s --project %s --since 5m\n", args[0], args[0], projectName)
+			logs := fmt.Sprintf("heroctl logs %s --project %s --since 5m", args[0], projectName)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, jobRunJSON{AppName: args[0], Project: projectName, Started: true, LogsCommand: logs})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Run of %s started. Follow it with: %s\n", args[0], logs)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	return cmd
+	return markJSON(cmd)
 }
 
 func jobsRunsCmd(deps *Deps) *cobra.Command {
@@ -233,8 +295,11 @@ func jobsRunsCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "runs <job>",
 		Short: "Show the newest runs of a job",
-		Long:  "Shows when each run started, how long it took and the exit code of its command (0 is success). The exit code is read from the run's log and is missing while a run is going or once its log is older than 30 days.",
-		Args:  cobra.ExactArgs(1),
+		Long: longWithJSON("Shows when each run started, how long it took and the exit code of its command (0 is success). The exit code is read from the run's log and is missing while a run is going or once its log is older than 30 days.",
+			`an array (empty: []), newest first, one object per run: run_id, started_at, ended_at, seconds,
+exit_code (times are RFC 3339 UTC; ended_at, seconds and exit_code are null while the run is going or
+unknown).`),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := resolveProject(cmd.Context(), deps, projectName)
 			if err != nil {
@@ -243,6 +308,9 @@ func jobsRunsCmd(deps *Deps) *cobra.Command {
 			runs, err := deps.Client.ListJobRuns(cmd.Context(), project.ID, args[0], limit)
 			if err != nil {
 				return fmt.Errorf("list runs: %w", err)
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, jobRunsJSON(runs))
 			}
 			if len(runs) == 0 {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No runs yet.")
@@ -266,5 +334,5 @@ func jobsRunsCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().IntVar(&limit, "limit", 20, "How many runs to show (1 to 100)")
-	return cmd
+	return markJSON(cmd)
 }
