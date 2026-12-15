@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"text/tabwriter"
 
@@ -45,7 +44,7 @@ func resolveTeam(cmd *cobra.Command, deps *Deps, nameOrID string) (*client.Team,
 }
 
 func teamsListCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List teams with their members and projects",
 		Args:  cobra.NoArgs,
@@ -54,11 +53,18 @@ func teamsListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				items := make([]teamJSON, 0, len(teams))
+				for _, t := range teams {
+					items = append(items, newTeamJSON(t))
+				}
+				return writeJSON(cmd, items)
+			}
 			if len(teams) == 0 {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No teams yet. Create one with: heroctl teams create <name>")
 				return nil
 			}
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "TEAM\tMEMBERS\tPROJECTS")
 			for _, t := range teams {
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", t.Name, teamMembersText(t), teamProjectsText(t))
@@ -66,6 +72,8 @@ func teamsListCmd(deps *Deps) *cobra.Command {
 			return w.Flush()
 		},
 	}
+	return withJSON(cmd, "an array, one object per team: team_id, name, members (principal_id, email) and projects (project_id, project (its\n"+
+		"name), role); both are empty arrays for an empty team.")
 }
 
 func teamMembersText(t client.Team) string {
@@ -91,18 +99,23 @@ func teamProjectsText(t client.Team) string {
 }
 
 func teamsCreateCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Create a team",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if _, err := deps.Client.CreateTeam(cmd.Context(), args[0]); err != nil {
+			team, err := deps.Client.CreateTeam(cmd.Context(), args[0])
+			if err != nil {
 				return err
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, teamCreatedJSON{TeamID: team.ID, Name: team.Name})
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Team %s created. Add people with: heroctl teams add %s <email>\n", args[0], args[0])
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: team_id, name.")
 }
 
 func teamsDeleteCmd(deps *Deps) *cobra.Command {
@@ -134,16 +147,19 @@ func teamsDeleteCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.DeleteTeam(cmd.Context(), t.ID); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, teamDeletedJSON{TeamID: t.ID, Name: t.Name, Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Team %s deleted.\n", t.Name)
 			return nil
 		},
 	}
 	yes = yesFlag(cmd, false)
-	return cmd
+	return withJSON(cmd, "one object: team_id, name, deleted (true). Without --yes it refuses, before anything is sent.")
 }
 
 func teamsMemberCmd(deps *Deps, use, short string, in bool) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   use + " <team> <email|principalID>",
 		Short: short,
 		Args:  cobra.ExactArgs(2),
@@ -159,6 +175,9 @@ func teamsMemberCmd(deps *Deps, use, short string, in bool) *cobra.Command {
 			if err := deps.Client.SetTeamMember(cmd.Context(), t.ID, m.PrincipalID, in); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, teamMemberSetJSON{TeamID: t.ID, Team: t.Name, PrincipalID: m.PrincipalID, Email: m.Email, Member: in})
+			}
 			verb := "added to"
 			if !in {
 				verb = "removed from"
@@ -167,6 +186,7 @@ func teamsMemberCmd(deps *Deps, use, short string, in bool) *cobra.Command {
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: team_id, team (its name), principal_id, email, member (whether the person is in the team now).")
 }
 
 func teamsAddCmd(deps *Deps) *cobra.Command {
@@ -198,16 +218,19 @@ func teamsGrantCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.SetTeamProject(cmd.Context(), t.ID, p.ID, role); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, teamProjectSetJSON{TeamID: t.ID, Team: t.Name, ProjectID: p.ID, Project: p.Name, Role: &role})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Team %s is now %s on project %s.\n", t.Name, role, p.Name)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&role, "role", "viewer", "editor (may change) or viewer (may only look)")
-	return cmd
+	return withJSON(cmd, "one object: team_id, team (its name), project_id, project (its name), role (the team's role on the project now).")
 }
 
 func teamsRevokeCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "revoke <team> <project>",
 		Short: "Take a project away from a team",
 		Args:  cobra.ExactArgs(2),
@@ -223,8 +246,12 @@ func teamsRevokeCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.SetTeamProject(cmd.Context(), t.ID, p.ID, ""); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, teamProjectSetJSON{TeamID: t.ID, Team: t.Name, ProjectID: p.ID, Project: p.Name})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Team %s no longer has project %s.\n", t.Name, p.Name)
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: team_id, team (its name), project_id, project (its name), role (null: the team has no role on the project now).")
 }

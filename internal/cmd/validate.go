@@ -1,15 +1,19 @@
 package cmd
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/pelletier/go-toml/v2"
 	"github.com/spf13/cobra"
 )
 
 func validateCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "validate [file]",
 		Short: "Check a hero.toml file before you deploy it",
 		Long: `Checks a hero.toml deployment configuration file the way "heroctl deploy" does,
@@ -52,13 +56,51 @@ and stops before it builds, pushes or submits anything when one fails.
 			defer func() {
 				_ = f.Close()
 			}()
-
-			if _, _, err := checkHeroFile(fileName, f); err != nil {
-				return err
+			raw, err := io.ReadAll(f)
+			if err != nil {
+				return fmt.Errorf("%s: read: %w", fileName, err)
 			}
 
-			fmt.Printf("✅ %s is valid.\n", fileName)
+			_, _, checkErr := checkHeroFile(fileName, bytes.NewReader(raw))
+			if jsonMode(cmd) {
+				// The file was read: its problems are the result, and the command still fails.
+				if werr := writeJSON(cmd, newValidateJSON(fileName, raw, checkErr)); werr != nil {
+					return werr
+				}
+			}
+			if checkErr != nil {
+				return checkErr
+			}
+			if !jsonMode(cmd) {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "✅ %s is valid.\n", fileName)
+			}
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: file, valid, app_name (null when it cannot be read) and errors, one text per problem (an empty array when\n"+
+		"the file is valid). A file with problems is still printed, and the command then exits 1 with the problems on stderr too; a file\n"+
+		"that cannot be read at all prints nothing on stdout.")
+}
+
+// newValidateJSON is the result of validating the hero.toml in raw, checkErr being what
+// the check found (nil: nothing).
+func newValidateJSON(file string, raw []byte, checkErr error) validateJSON {
+	out := validateJSON{File: file, Valid: checkErr == nil, Errors: []string{}}
+	if checkErr != nil {
+		for _, line := range strings.Split(checkErr.Error(), "\n") {
+			if strings.TrimSpace(line) != "" {
+				out.Errors = append(out.Errors, line)
+			}
+		}
+	}
+	// The name is read on its own: a file with other problems can still have one.
+	var probe struct {
+		App struct {
+			Name string `toml:"name"`
+		} `toml:"app"`
+	}
+	if toml.Unmarshal(raw, &probe) == nil {
+		out.AppName = strOrNil(probe.App.Name)
+	}
+	return out
 }

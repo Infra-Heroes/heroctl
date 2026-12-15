@@ -47,7 +47,7 @@ func findOrg(ctx context.Context, c *client.Client, want string) (client.MyOrg, 
 }
 
 func orgsListCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the orgs you belong to; * marks the one in use",
 		Args:  cobra.NoArgs,
@@ -55,6 +55,13 @@ func orgsListCmd(deps *Deps) *cobra.Command {
 			orgs, err := deps.Client.ListMyOrgs(cmd.Context())
 			if err != nil {
 				return fmt.Errorf("list orgs: %w", err)
+			}
+			if jsonMode(cmd) {
+				items := make([]myOrgJSON, 0, len(orgs))
+				for _, o := range orgs {
+					items = append(items, myOrgJSON{OrgID: o.ID, ZitadelID: o.ZitadelID, Name: o.Name, Role: o.Role, Current: o.Current})
+				}
+				return writeJSON(cmd, items)
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, " \tNAME\tROLE\tID")
@@ -68,10 +75,12 @@ func orgsListCmd(deps *Deps) *cobra.Command {
 			return w.Flush()
 		},
 	}
+	return withJSON(cmd, "an array, one object per org you belong to: org_id, zitadel_id, name, role, current (the one in use).\n"+
+		"--org and HERO_ORG take a name, org_id or zitadel_id.")
 }
 
 func orgsSwitchCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "switch <org>",
 		Short: "Use another of your orgs from now on (saved in the workspace)",
 		Long: `Use another organisation you belong to for every following command of this
@@ -91,6 +100,9 @@ belongs to one organisation.`,
 				return err
 			}
 			deps.Client.SetOrg(o.ZitadelID)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newOrgSwitched(o))
+			}
 			if o.Name == "" {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Back to your login's own org.")
 			} else {
@@ -99,6 +111,7 @@ belongs to one organisation.`,
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object, the org used from now on: org_id, zitadel_id, name, role; all null after \"-\".")
 }
 
 // saveWorkspaceOrg stores the org in the active workspace.

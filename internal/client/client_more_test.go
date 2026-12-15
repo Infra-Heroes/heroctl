@@ -52,7 +52,7 @@ func TestMoreEndpoints_UseTheRightMethodPathAndBody(t *testing.T) {
 		}, "POST", "/api/v1/invitations", `a@example.com`, `{}`},
 		{"invitations list", func(c *Client) error { _, err := c.ListInvitations(ctx); return err }, "GET", "/api/v1/invitations", "", `[]`},
 		{"invite revoke", func(c *Client) error { return c.RevokeInvitation(ctx, "i1") }, "DELETE", "/api/v1/invitations/i1", "", ``},
-		{"invite accept", func(c *Client) error { return c.AcceptInvitation(ctx, "tok9") }, "POST", "/api/v1/invitations/tok9/accept", "", ``},
+		{"invite accept", func(c *Client) error { _, err := c.AcceptInvitation(ctx, "tok9"); return err }, "POST", "/api/v1/invitations/tok9/accept", "", `{}`},
 		{"domain challenge", func(c *Client) error { _, err := c.DomainChallenge(ctx, "p1", "a.example"); return err }, "GET", "/api/v1/projects/p1/domains/challenge?domain=a.example", "", `{}`},
 		{"domain verify", func(c *Client) error { _, err := c.VerifyDomain(ctx, "p1", "a.example"); return err }, "POST", "/api/v1/projects/p1/domains/verify", `a.example`, `{}`},
 		{"schedule get", func(c *Client) error { _, err := c.GetDeploymentSchedule(ctx, "p1", "web"); return err }, "GET", "/api/v1/projects/p1/deployments/web/schedule", "", `{}`},
@@ -113,5 +113,19 @@ func TestStreamLogs_ServerErrorIsReported(t *testing.T) {
 	c, _ := serve(t, 500, `{"error":"no running allocation"}`)
 	if _, err := c.StreamLogs(context.Background(), "p1", "web", false); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestAcceptInvitationReturnsTheOrgAndRole(t *testing.T) {
+	c, got := serve(t, 200, `{"org_id":"o9","org_role":"member","email":"a@example.com"}`)
+	accepted, err := c.AcceptInvitation(context.Background(), "tok9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *accepted != (InvitationAccepted{OrgID: "o9", OrgRole: "member", Email: "a@example.com"}) {
+		t.Errorf("accepted = %+v", accepted)
+	}
+	if r := (*got)[0]; r.method != "POST" || r.path != "/api/v1/invitations/tok9/accept" {
+		t.Errorf("%s %s", r.method, r.path)
 	}
 }

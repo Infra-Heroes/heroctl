@@ -119,6 +119,9 @@ limits are published by "heroctl pricing".`,
 			if err != nil {
 				return fmt.Errorf("get balance: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newBalanceJSON(org, balance))
+			}
 
 			_, _ = fmt.Fprintf(out, "Org:      %s (%s)\n", org.Name, org.ID)
 			if balance.SpendableMicroEUR == nil {
@@ -157,7 +160,10 @@ limits are published by "heroctl pricing".`,
 	}
 
 	cmd.AddCommand(balanceLedgerCmd(deps), balanceTopupCmd(deps), balancePaymentsCmd(deps))
-	return cmd
+	return withJSON(cmd, "one object: org_id, name, billing_mode, balance_micro_eur (what was paid), promotional_credit_micro_eur,\n"+
+		"spendable_credit_micro_eur, burn_micro_eur_hour (what everything running costs per hour), hours_left and grace_until\n"+
+		"(only while the org is in the grace window after its balance hit zero). Amounts are micro-euro (1 EUR = 1000000);\n"+
+		"a value the API does not report is null.")
 }
 
 func balanceLedgerCmd(deps *Deps) *cobra.Command {
@@ -170,6 +176,9 @@ func balanceLedgerCmd(deps *Deps) *cobra.Command {
 			ledger, err := deps.Client.GetLedger(cmd.Context(), limit, offset)
 			if err != nil {
 				return fmt.Errorf("get ledger: %w", err)
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newLedgerJSON(ledger))
 			}
 			if len(ledger.Entries) == 0 {
 				_, _ = fmt.Fprintln(out, "No ledger entries yet.")
@@ -198,11 +207,12 @@ func balanceLedgerCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().IntVar(&limit, "limit", 20, "entries per page")
 	cmd.Flags().IntVar(&offset, "offset", 0, "entries to skip")
-	return cmd
+	return withJSON(cmd, "one object: total (entries in the whole ledger), limit, offset and entries, the page, newest first:\n"+
+		"entry_id, delta_micro_eur (signed micro-euro), reason, created_at.")
 }
 
 func balanceTopupCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "topup <amount>",
 		Short: "Open a checkout to add euros to the balance",
 		Long: `Open a Mollie checkout for a top-up, in euros.
@@ -231,6 +241,9 @@ The amount is free-form within the limits hero-api publishes; see
 				return fmt.Errorf("open checkout: %w", err)
 			}
 
+			if jsonMode(cmd) {
+				return writeJSON(cmd, checkoutJSON{PaymentID: checkout.PaymentID, AmountEUR: checkout.AmountEUR, CheckoutURL: checkout.CheckoutURL})
+			}
 			_, _ = fmt.Fprintf(out, "Top-up:   %s EUR\n", checkout.AmountEUR)
 			_, _ = fmt.Fprintf(out, "Payment:  %s\n\n", checkout.PaymentID)
 			_, _ = fmt.Fprintf(out, "Complete the payment here:\n%s\n\n", checkout.CheckoutURL)
@@ -240,10 +253,12 @@ The amount is free-form within the limits hero-api publishes; see
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: payment_id, amount_eur and checkout_url, where the payment is completed. Nothing is opened\n"+
+		"and nothing is waited for: the balance is credited once the payment confirms.")
 }
 
 func balancePaymentsCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "payments",
 		Short: "Show the payment history",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -251,6 +266,14 @@ func balancePaymentsCmd(deps *Deps) *cobra.Command {
 			payments, err := deps.Client.ListPayments(cmd.Context())
 			if err != nil {
 				return fmt.Errorf("list payments: %w", err)
+			}
+			if jsonMode(cmd) {
+				items := make([]paymentJSON, 0, len(payments))
+				for _, p := range payments {
+					items = append(items, paymentJSON{PaymentID: p.MollieID, AmountEUR: strOrNil(p.AmountEUR), Status: p.Status,
+						InvoiceNumber: strOrNil(p.InvoiceNumber), CreatedAt: strOrNil(p.CreatedAt)})
+				}
+				return writeJSON(cmd, items)
 			}
 			if len(payments) == 0 {
 				_, _ = fmt.Fprintln(out, "No payments yet.")
@@ -265,6 +288,8 @@ func balancePaymentsCmd(deps *Deps) *cobra.Command {
 			return w.Flush()
 		},
 	}
+	return withJSON(cmd, "an array, one object per payment: payment_id, amount_eur (a decimal string), status, invoice_number\n"+
+		"(null until it is invoiced) and created_at.")
 }
 
 // paymentAmount is the gross amount as hero-api sent it — a decimal string

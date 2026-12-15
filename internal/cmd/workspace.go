@@ -32,8 +32,36 @@ workspaces existed is the workspace "default".`,
 	return cmd
 }
 
+// workspaceHasLogin says whether the workspace has a login on this machine.
+// A name that is not a valid workspace name (it may come from the command line) has none.
+func workspaceHasLogin(name string) bool {
+	if name != workspace.Default && workspace.ValidName(name) != nil {
+		return false
+	}
+	p, err := workspace.TokenFile(name)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(p) // #nosec G703 -- a valid workspace name has no path separators
+	return err == nil
+}
+
+// activeWorkspaceName is the name of the workspace in use, empty if it does not exist.
+func activeWorkspaceName(f *workspace.File) string {
+	name, _, err := f.Active(os.Getenv("HERO_WORKSPACE"))
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
+// workspaceResult is the --json result of the commands that show one workspace.
+func workspaceResult(f *workspace.File, name string) workspaceJSON {
+	return newWorkspaceJSON(name, activeWorkspaceName(f), f.Workspaces[name])
+}
+
 func workspaceListCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List workspaces; the active one is marked",
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -41,9 +69,13 @@ func workspaceListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			active, _, err := f.Active(os.Getenv("HERO_WORKSPACE"))
-			if err != nil {
-				active = ""
+			active := activeWorkspaceName(f)
+			if jsonMode(cmd) {
+				items := make([]workspaceJSON, 0, len(f.Workspaces))
+				for _, n := range f.Names() {
+					items = append(items, newWorkspaceJSON(n, active, f.Workspaces[n]))
+				}
+				return writeJSON(cmd, items)
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "\tNAME\tPROJECT\tSERVER\tLOGIN")
@@ -54,16 +86,16 @@ func workspaceListCmd() *cobra.Command {
 					mark = "*"
 				}
 				login := "no"
-				if p, err := workspace.TokenFile(n); err == nil {
-					if _, err := os.Stat(p); err == nil {
-						login = "yes"
-					}
+				if workspaceHasLogin(n) {
+					login = "yes"
 				}
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", mark, n, orDash(ws.Project), orDash(ws.Server), login)
 			}
 			return w.Flush()
 		},
 	}
+	return withJSON(cmd, "an array, one object per workspace: name, active, project and server (null: none, the built-in server), login\n"+
+		"(whether it has a login on this machine).")
 }
 
 func workspaceCreateCmd() *cobra.Command {
@@ -92,6 +124,9 @@ func workspaceCreateCmd() *cobra.Command {
 			if err := f.Save(); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, workspaceResult(f, name))
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created workspace %q.", name)
 			if use {
 				_, _ = fmt.Fprint(cmd.OutOrStdout(), " It is active; sign in with: heroctl login")
@@ -103,11 +138,11 @@ func workspaceCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&ws.Project, "project", "", "Project used when a command is not given --project")
 	cmd.Flags().StringVar(&ws.Server, "server", "", "hero-api URL (default: the built-in one)")
 	cmd.Flags().BoolVar(&use, "use", false, "Make it the active workspace")
-	return cmd
+	return withJSON(cmd, "one object, the new workspace: "+workspaceFields)
 }
 
 func workspaceUseCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "use NAME",
 		Short: "Make a workspace the active one",
 		Args:  cobra.ExactArgs(1),
@@ -123,14 +158,18 @@ func workspaceUseCmd() *cobra.Command {
 			if err := f.Save(); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, workspaceResult(f, args[0]))
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Now using workspace %q.\n", args[0])
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object, the workspace now in use: "+workspaceFields)
 }
 
 func workspaceCurrentCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "current",
 		Short: "Print the active workspace",
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -142,10 +181,14 @@ func workspaceCurrentCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newWorkspaceJSON(name, name, ws))
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s (project %s, server %s)\n", name, orDash(ws.Project), orDash(ws.Server))
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object, the workspace in use: "+workspaceFields)
 }
 
 func workspaceSetCmd() *cobra.Command {
@@ -170,16 +213,22 @@ func workspaceSetCmd() *cobra.Command {
 				ws.Server = server
 			}
 			f.Workspaces[args[0]] = ws
-			return f.Save()
+			if err := f.Save(); err != nil {
+				return err
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, workspaceResult(f, args[0]))
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Default project (empty clears it)")
 	cmd.Flags().StringVar(&server, "server", "", "hero-api URL (empty: the built-in one)")
-	return cmd
+	return withJSON(cmd, "one object, the workspace as changed: "+workspaceFields+" Without --json the command prints nothing.")
 }
 
 func workspaceDeleteCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "delete NAME",
 		Short: "Delete a workspace and its login",
 		Args:  cobra.ExactArgs(1),
@@ -205,11 +254,18 @@ func workspaceDeleteCmd() *cobra.Command {
 			if p, err := workspace.TokenFile(name); err == nil {
 				_ = os.Remove(p)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, workspaceDeletedJSON{Name: name, Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted workspace %q.\n", name)
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: name, deleted (true). The workspace's login on this machine is deleted with it.")
 }
+
+// workspaceFields describes one workspace in the --json help of the workspace commands.
+const workspaceFields = "name, active, project and server (null: none, the built-in\nserver), login (whether it has a login on this machine)."
 
 func orDash(s string) string {
 	if s == "" {

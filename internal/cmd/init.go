@@ -107,22 +107,37 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 				names = append(names, rel)
 			}
 			sort.Strings(names)
+			progress := progressOut(cmd)
+			result := initJSON{Name: name, Lang: lang, Directory: abs, Project: strOrNil(project), Files: []string{}}
+			// A failure after the first file leaves part of a starter behind: the result then
+			// says which files were written.
+			fail := func(err error) error {
+				if jsonMode(cmd) && len(result.Files) > 0 {
+					msg := err.Error()
+					result.Error = &msg
+					if werr := writeJSON(cmd, result); werr != nil {
+						return werr
+					}
+				}
+				return err
+			}
 			for _, rel := range names {
 				path := filepath.Join(abs, rel)
 				// The files are copied into the app's image and read there by a non-root
 				// user (nginx, USER node, USER app), so they must be world-readable.
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- starter directories must be traversable by the image's non-root user
-					return err
+					return fail(err)
 				}
 				if err := os.WriteFile(path, []byte(files[rel]), 0o644); err != nil { // #nosec G306 -- starter source files must be readable by the image's non-root user
-					return err
+					return fail(err)
 				}
 				// WriteFile keeps the mode of a file that exists (--force) and applies the
 				// umask to a new one; set the mode itself so both end up 0644.
 				if err := os.Chmod(path, 0o644); err != nil { // #nosec G302 -- starter source files must be readable by the image's non-root user
-					return err
+					return fail(err)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Wrote %s\n", rel)
+				result.Files = append(result.Files, filepath.ToSlash(rel))
+				_, _ = fmt.Fprintf(progress, "Wrote %s\n", rel)
 			}
 
 			if !noGit {
@@ -133,13 +148,14 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 						if out, runErr := c.CombinedOutput(); runErr != nil {
 							_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "git init failed: %v: %s\n", runErr, strings.TrimSpace(string(out)))
 						} else {
-							_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Ran git init")
+							result.GitInitialized = true
+							_, _ = fmt.Fprintln(progress, "Ran git init")
 						}
 					}
 				}
 			}
 
-			out := cmd.OutOrStdout()
+			out := progress
 			_, _ = fmt.Fprintln(out, "\nNext:")
 			if dir != "." {
 				_, _ = fmt.Fprintf(out, "  cd %s\n", dir)
@@ -150,6 +166,9 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 			} else {
 				_, _ = fmt.Fprintf(out, "  heroctl login\n  heroctl deploy --project %s\n", project)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, result)
+			}
 			return nil
 		},
 	}
@@ -158,7 +177,9 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 	cmd.Flags().StringVar(&lang, "lang", "static", "Language of the starter app: "+strings.Join(initLanguages(), ", "))
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite files that exist already")
 	cmd.Flags().BoolVar(&noGit, "no-git", false, "Do not run git init")
-	return cmd
+	return withJSON(cmd, "one object: name, lang, directory (absolute), project (null: none), files (what was written, relative to the directory) and\n"+
+		"git_initialized (whether this run ran git init). If it fails after it wrote some files, they are in the result, with an error. The\n"+
+		"file names and the next steps go to stderr.")
 }
 
 func initLanguages() []string {

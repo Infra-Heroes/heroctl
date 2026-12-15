@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -75,20 +74,25 @@ of that agent's tokens at once.`,
 			if err != nil {
 				return fmt.Errorf("create token: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, tokenCreatedJSON{TokenID: pat.ID, Name: pat.Name, Scope: pat.Scope, Token: pat.Token, CreatedAt: strOrNil(pat.CreatedAt),
+					ExpiresAt: emptyToNil(pat.ExpiresAt), ProjectID: emptyToNil(pat.ProjectID), Project: strOrNil(project), Agent: emptyToNil(pat.Agent)})
+			}
 
-			fmt.Println("Token successfully created!")
-			fmt.Printf("ID:      %s\n", pat.ID)
-			fmt.Printf("Name:    %s\n", pat.Name)
-			fmt.Printf("Scope:   %s\n", pat.Scope)
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintln(out, "Token successfully created!")
+			_, _ = fmt.Fprintf(out, "ID:      %s\n", pat.ID)
+			_, _ = fmt.Fprintf(out, "Name:    %s\n", pat.Name)
+			_, _ = fmt.Fprintf(out, "Scope:   %s\n", pat.Scope)
 			if pat.Agent != nil {
-				fmt.Printf("Agent:   %s (revoke all of its tokens: heroctl tokens revoke-agent %s)\n", *pat.Agent, *pat.Agent)
+				_, _ = fmt.Fprintf(out, "Agent:   %s (revoke all of its tokens: heroctl tokens revoke-agent %s)\n", *pat.Agent, *pat.Agent)
 			}
 			if project != "" {
-				fmt.Printf("Project: %s (this token reaches no other project)\n", project)
+				_, _ = fmt.Fprintf(out, "Project: %s (this token reaches no other project)\n", project)
 			}
-			fmt.Printf("Expires: %s\n", expiryText(pat.ExpiresAt))
-			fmt.Println("\nIMPORTANT: Copy this token now. It will not be shown again.")
-			fmt.Printf("Token: %s\n", pat.Token)
+			_, _ = fmt.Fprintf(out, "Expires: %s\n", expiryText(pat.ExpiresAt))
+			_, _ = fmt.Fprintln(out, "\nIMPORTANT: Copy this token now. It will not be shown again.")
+			_, _ = fmt.Fprintf(out, "Token: %s\n", pat.Token)
 			return nil
 		},
 	}
@@ -100,7 +104,8 @@ of that agent's tokens at once.`,
 	cmd.Flags().StringVar(&agent, "agent", "", "Make it an agent token for this AI agent (lowercase name, e.g. claude-code)")
 	_ = cmd.MarkFlagRequired("name")
 
-	return cmd
+	return withJSON(cmd, "one object: token_id, name, scope, token (the secret itself, shown only now), created_at, expires_at (null: never),\n"+
+		"project_id and project (the name given with --project; null: the token reaches the whole org), agent (null: not an agent token).")
 }
 
 func tokensListCmd(deps *Deps) *cobra.Command {
@@ -117,7 +122,10 @@ func tokensListCmd(deps *Deps) *cobra.Command {
 			}
 
 			if len(pats) == 0 {
-				fmt.Println("No personal access tokens found. Create one with: heroctl tokens create --name <name>")
+				if jsonMode(cmd) {
+					return writeJSON(cmd, []tokenJSON{})
+				}
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No personal access tokens found. Create one with: heroctl tokens create --name <name>")
 				return nil
 			}
 
@@ -129,7 +137,20 @@ func tokensListCmd(deps *Deps) *cobra.Command {
 				}
 			}
 
-			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			if jsonMode(cmd) {
+				items := make([]tokenJSON, 0, len(pats))
+				for _, pat := range pats {
+					item := tokenJSON{TokenID: pat.ID, Name: pat.Name, Scope: pat.Scope, Agent: emptyToNil(pat.Agent), ProjectID: emptyToNil(pat.ProjectID),
+						CreatedAt: strOrNil(pat.CreatedAt), LastUsedAt: strOrNil(pat.LastUsedAt), ExpiresAt: emptyToNil(pat.ExpiresAt), Expired: pat.Expired}
+					if pat.ProjectID != nil {
+						item.Project = strOrNil(names[*pat.ProjectID])
+					}
+					items = append(items, item)
+				}
+				return writeJSON(cmd, items)
+			}
+
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "ID\tNAME\tAGENT\tSCOPE\tPROJECT\tEXPIRES\tLAST USED")
 			for _, pat := range pats {
 				lastUsed := "never"
@@ -157,7 +178,9 @@ func tokensListCmd(deps *Deps) *cobra.Command {
 		},
 	}
 
-	return cmd
+	return withJSON(cmd, "an array, one object per token of yours: token_id, name, scope, agent, project_id and project (null: the token reaches\n"+
+		"the whole org; project is also null for a project that is gone), created_at, last_used_at, expires_at (null: never), expired.\n"+
+		"The tokens themselves are never in it.")
 }
 
 func tokensDeleteCmd(deps *Deps) *cobra.Command {
@@ -184,6 +207,9 @@ func tokensDeleteCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.DeletePAT(ctx, id); err != nil {
 				return fmt.Errorf("delete token: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, tokenDeletedJSON{TokenID: id, Deleted: true})
+			}
 
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Token %s deleted/revoked.\n", id)
 			return nil
@@ -191,7 +217,7 @@ func tokensDeleteCmd(deps *Deps) *cobra.Command {
 	}
 	yes = yesFlag(cmd, false)
 
-	return cmd
+	return withJSON(cmd, "one object: token_id, deleted (true). Without --yes it refuses, before anything is sent.")
 }
 
 func tokensRevokeAgentCmd(deps *Deps) *cobra.Command {
@@ -216,12 +242,15 @@ func tokensRevokeAgentCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("revoke agent tokens: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, agentTokensRevokedJSON{Agent: args[0], Revoked: n})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Revoked %d tokens of agent %s.\n", n, args[0])
 			return nil
 		},
 	}
 	yes = yesFlag(cmd, false)
-	return cmd
+	return withJSON(cmd, "one object: agent, revoked (how many tokens). Without --yes it refuses, before anything is sent.")
 }
 
 // expiryText: the date a token stops working, or that it does not.

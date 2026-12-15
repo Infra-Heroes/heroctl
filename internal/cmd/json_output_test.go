@@ -1213,7 +1213,7 @@ func TestGetTextOutputStaysOnStdout(t *testing.T) {
 
 // ── --json on commands that do not support it ────────────────────────────────
 
-func TestJSONOnAnUnsupportedCommandIsRefusedBeforeAnything(t *testing.T) {
+func TestJSONOnAnUnmarkedCommandIsRefusedBeforeAnything(t *testing.T) {
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -1222,127 +1222,57 @@ func TestJSONOnAnUnsupportedCommandIsRefusedBeforeAnything(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("HERO_API_URL", srv.URL)
 	t.Setenv("HERO_TOKEN", "t")
-	for _, tc := range []struct {
-		path string
-		args []string
-	}{
-		{"heroctl projects list", []string{"projects", "list", "--json"}},
-		{"heroctl tokens list", []string{"tokens", "list", "--json"}},
-		{"heroctl members remove", []string{"members", "remove", "pr-1", "--yes", "--json"}},
-		{"heroctl version", []string{"version", "--json"}},
-	} {
-		root := newRootCmd()
-		var out, errOut syncBuffer
-		root.SetOut(&out)
-		root.SetErr(&errOut)
-		root.SetArgs(tc.args)
-		err := root.ExecuteContext(context.Background())
-		if err == nil || err.Error() != tc.path+" does not support --json yet" {
-			t.Errorf("%v: err = %v, want %q", tc.args, err, tc.path+" does not support --json yet")
-		}
-		if out.String() != "" {
-			t.Errorf("%v: stdout = %q", tc.args, out.String())
-		}
+	// Every real command is marked or an exception (TestEveryCommandSupportsJSONOrIsAnException),
+	// so the guard is tried on one that was added without either.
+	var ran atomic.Bool
+	root := newRootCmd()
+	root.AddCommand(&cobra.Command{Use: "unmarked", RunE: func(*cobra.Command, []string) error { ran.Store(true); return nil }})
+	var out, errOut syncBuffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"unmarked", "--json"})
+	err := root.ExecuteContext(context.Background())
+	if want := "heroctl unmarked does not support --json yet"; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+	if out.String() != "" || ran.Load() {
+		t.Errorf("stdout = %q, ran = %v", out.String(), ran.Load())
 	}
 	if n := requests.Load(); n != 0 {
 		t.Errorf("%d requests reached the API", n)
 	}
 }
 
-// jsonPending lists the commands that neither support --json nor are a permanent
-// exception, because they are not converted yet (parts b and c of the package).
-// The list only shrinks: converting a command, or making it an exception, must
-// take it off, and the test says so. Sorted by command path.
-var jsonPending = []string{
-	"heroctl accept-invite",
-	"heroctl agents approval",
-	"heroctl agents budget list",
-	"heroctl agents budget rm",
-	"heroctl agents budget set",
-	"heroctl agents kill",
-	"heroctl agents unblock",
-	"heroctl approvals approve",
-	"heroctl approvals deny",
-	"heroctl approvals get",
-	"heroctl approvals list",
-	"heroctl audit",
-	"heroctl balance",
-	"heroctl balance ledger",
-	"heroctl balance payments",
-	"heroctl balance topup",
-	"heroctl billing",
-	"heroctl billing set",
-	"heroctl ci github",
-	"heroctl init",
-	"heroctl members invitations list",
-	"heroctl members invitations revoke",
-	"heroctl members invite",
-	"heroctl members list",
-	"heroctl members remove",
-	"heroctl members set-role",
-	"heroctl members transfer-owner",
-	"heroctl notifications add",
-	"heroctl notifications delete",
-	"heroctl notifications list",
-	"heroctl notifications test",
-	"heroctl orgs",
-	"heroctl orgs list",
-	"heroctl orgs set-limits",
-	"heroctl orgs switch",
-	"heroctl pricing",
-	"heroctl projects",
-	"heroctl projects create",
-	"heroctl projects delete",
-	"heroctl projects get",
-	"heroctl projects list",
-	"heroctl projects members add",
-	"heroctl projects members list",
-	"heroctl projects members remove",
-	"heroctl teams add",
-	"heroctl teams create",
-	"heroctl teams delete",
-	"heroctl teams grant",
-	"heroctl teams list",
-	"heroctl teams remove",
-	"heroctl teams revoke",
-	"heroctl tokens create",
-	"heroctl tokens delete",
-	"heroctl tokens list",
-	"heroctl tokens revoke-agent",
-	"heroctl validate",
-	"heroctl version",
-	"heroctl workspace create",
-	"heroctl workspace current",
-	"heroctl workspace delete",
-	"heroctl workspace list",
-	"heroctl workspace set",
-	"heroctl workspace use",
+// An exception says why, and nothing runs.
+func TestJSONOnAnExceptionIsRefusedWithItsReason(t *testing.T) {
+	root := newRootCmd()
+	var out, errOut syncBuffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"logs", "web", "--json"})
+	err := root.ExecuteContext(context.Background())
+	if want := "heroctl logs does not support --json: " + reasonLogs; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+	if out.String() != "" {
+		t.Errorf("stdout = %q", out.String())
+	}
 }
 
 // checkJSONTree walks the tree under root and reports every runnable command (the
-// root and hidden ones included) that is not accounted for: it must support --json,
-// be a permanent exception, or be listed as pending. It also reports a command that
-// is both marked and an exception, a pending entry that is marked or an exception
-// now, and a pending entry that is not a command any more.
-func checkJSONTree(root *cobra.Command, pending []string) []string {
+// root and hidden ones included) that is not accounted for: it must support --json or
+// be a permanent exception. It also reports a command that is both.
+func checkJSONTree(root *cobra.Command) []string {
 	var problems []string
-	inPending := map[string]bool{}
-	for _, p := range pending {
-		inPending[p] = true
-	}
-	seen := map[string]bool{}
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		path := c.CommandPath()
 		if c.Runnable() {
-			seen[path] = true
 			marked, exception := supportsJSON(c), jsonException(c) != ""
 			switch {
 			case marked && exception:
 				problems = append(problems, path+" is marked as supporting --json and as an exception")
-			case (marked || exception) && inPending[path]:
-				problems = append(problems, path+" is converted or an exception now: take it off the pending list")
-			case !marked && !exception && !inPending[path]:
+			case !marked && !exception:
 				problems = append(problems, path+" neither supports --json nor is a listed exception")
 			}
 		}
@@ -1351,21 +1281,13 @@ func checkJSONTree(root *cobra.Command, pending []string) []string {
 		}
 	}
 	walk(root)
-	for _, p := range pending {
-		if !seen[p] {
-			problems = append(problems, p+" is on the pending list but is not a runnable command")
-		}
-	}
 	sort.Strings(problems)
 	return problems
 }
 
 func TestEveryCommandSupportsJSONOrIsAnException(t *testing.T) {
 	root := newRootCmd()
-	if !sort.StringsAreSorted(jsonPending) {
-		t.Error("jsonPending is not sorted")
-	}
-	for _, p := range checkJSONTree(root, jsonPending) {
+	for _, p := range checkJSONTree(root) {
 		t.Error(p)
 	}
 	if f := root.PersistentFlags().Lookup("json"); f == nil || f.Value.Type() != "bool" {
@@ -1389,24 +1311,16 @@ func TestTheJSONTreeCheckFailsForACommandThatIsNeitherMarkedNorAnException(t *te
 		return
 	}
 	root, _, _, _, _ := build()
-	got := checkJSONTree(root, nil)
+	got := checkJSONTree(root)
 	want := []string{"heroctl group inner neither supports --json nor is a listed exception", "heroctl plain neither supports --json nor is a listed exception"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("problems = %q, want %q", got, want)
 	}
-	if got := checkJSONTree(root, []string{"heroctl group inner", "heroctl plain"}); len(got) != 0 {
-		t.Errorf("with both listed: %q", got)
-	}
-	// The list must shrink: a pending entry that is marked, an exception or gone is an error.
-	got = checkJSONTree(root, []string{"heroctl group inner", "heroctl plain", "heroctl marked", "heroctl excepted", "heroctl gone", "heroctl group"})
-	want = []string{
-		"heroctl excepted is converted or an exception now: take it off the pending list",
-		"heroctl gone is on the pending list but is not a runnable command",
-		"heroctl group is on the pending list but is not a runnable command",
-		"heroctl marked is converted or an exception now: take it off the pending list",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("problems = %q, want %q", got, want)
+	// Marking the two that were missing is all it takes.
+	markJSON(commandByPath(root, "heroctl plain"))
+	markJSON(commandByPath(root, "heroctl group inner"))
+	if got := checkJSONTree(root); len(got) != 0 {
+		t.Errorf("with both marked: %q", got)
 	}
 	// Both marks on one command is a mistake.
 	_, marked, _, _, _ := build()
@@ -1414,7 +1328,7 @@ func TestTheJSONTreeCheckFailsForACommandThatIsNeitherMarkedNorAnException(t *te
 	root2 := &cobra.Command{Use: "heroctl", RunE: func(*cobra.Command, []string) error { return nil }}
 	markNoJSON(root2, "x")
 	root2.AddCommand(marked)
-	got = checkJSONTree(root2, nil)
+	got = checkJSONTree(root2)
 	if len(got) != 1 || !strings.Contains(got[0], "marked as supporting --json and as an exception") {
 		t.Errorf("problems = %q", got)
 	}

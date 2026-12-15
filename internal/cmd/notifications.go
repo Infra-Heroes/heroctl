@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"text/tabwriter"
 
@@ -35,7 +34,7 @@ The key is printed once, when the webhook is added.`,
 }
 
 func notificationsListCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the organisation's alert channels",
 		Args:  cobra.NoArgs,
@@ -44,11 +43,19 @@ func notificationsListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("list channels: %w", err)
 			}
+			if jsonMode(cmd) {
+				items := make([]channelJSON, 0, len(list))
+				for _, c := range list {
+					items = append(items, channelJSON{ChannelID: c.ID, Name: c.Name, Kind: c.Kind, Enabled: c.Enabled,
+						LastSentAt: strOrNil(c.LastSentAt), LastError: strOrNil(c.LastError)})
+				}
+				return writeJSON(cmd, items)
+			}
 			if len(list) == 0 {
-				fmt.Println("No alert channels; alerts go out by email. Add one with: heroctl notifications add <name> --kind slack --url <webhook-url>")
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No alert channels; alerts go out by email. Add one with: heroctl notifications add <name> --kind slack --url <webhook-url>")
 				return nil
 			}
-			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "NAME\tKIND\tLAST DELIVERY")
 			for _, c := range list {
 				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", c.Name, c.Kind, lastDelivery(c))
@@ -56,6 +63,8 @@ func notificationsListCmd(deps *Deps) *cobra.Command {
 			return tw.Flush()
 		},
 	}
+	return withJSON(cmd, "an array, one object per channel: channel_id, name, kind, enabled, last_sent_at, last_error (null: none).\n"+
+		"A channel's address and signing key are never in it.")
 }
 
 func lastDelivery(c client.NotificationChannel) string {
@@ -87,9 +96,13 @@ func notificationsAddCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("add channel: %w", err)
 			}
-			fmt.Printf("Channel %q (%s) added. Check it with: heroctl notifications test %s\n", c.Name, c.Kind, c.Name)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, channelAddedJSON{ChannelID: c.ID, Name: c.Name, Kind: c.Kind, Enabled: c.Enabled, SigningKey: strOrNil(c.SigningKey)})
+			}
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(out, "Channel %q (%s) added. Check it with: heroctl notifications test %s\n", c.Name, c.Kind, c.Name)
 			if c.SigningKey != "" {
-				fmt.Printf("Signing key (shown only now): %s\n", c.SigningKey)
+				_, _ = fmt.Fprintf(out, "Signing key (shown only now): %s\n", c.SigningKey)
 			}
 			return nil
 		},
@@ -98,11 +111,12 @@ func notificationsAddCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&url, "url", "", "The https URL to post to (required)")
 	_ = cmd.MarkFlagRequired("kind")
 	_ = cmd.MarkFlagRequired("url")
-	return cmd
+	return withJSON(cmd, "one object: channel_id, name, kind, enabled and signing_key (the secret that signs a webhook, shown only now;\n"+
+		"null for the other kinds). The address given with --url is never repeated.")
 }
 
 func notificationsTestCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "test <name>",
 		Short: "Send a test message to a channel",
 		Args:  cobra.ExactArgs(1),
@@ -114,10 +128,14 @@ func notificationsTestCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.TestNotificationChannel(cmd.Context(), id[0]); err != nil {
 				return fmt.Errorf("test channel: %w", err)
 			}
-			fmt.Printf("Test message delivered to %q.\n", args[0])
+			if jsonMode(cmd) {
+				return writeJSON(cmd, channelTestedJSON{ChannelID: id[0], Name: args[0], Delivered: true})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Test message delivered to %q.\n", args[0])
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: channel_id, name, delivered (true; a message that did not arrive is an error).")
 }
 
 func notificationsDeleteCmd(deps *Deps) *cobra.Command {
@@ -148,12 +166,15 @@ func notificationsDeleteCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.DeleteNotificationChannel(cmd.Context(), id[0]); err != nil {
 				return fmt.Errorf("delete channel: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, channelDeletedJSON{ChannelID: id[0], Name: args[0], Deleted: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Channel %q removed.\n", args[0])
 			return nil
 		},
 	}
 	yes = yesFlag(cmd, false)
-	return cmd
+	return withJSON(cmd, "one object: channel_id, name, deleted (true). Without --yes it refuses, before anything is sent.")
 }
 
 // channelIDs turns channel names into ids. The name "none" alone means no

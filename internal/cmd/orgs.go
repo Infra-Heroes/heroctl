@@ -22,17 +22,21 @@ func orgsCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("get balance: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newOrgJSON(org, balance))
+			}
 
-			fmt.Printf("Name:     %s\n", org.Name)
-			fmt.Printf("VM cap:   %d\n", org.VmCap)
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(out, "Name:     %s\n", org.Name)
+			_, _ = fmt.Fprintf(out, "VM cap:   %d\n", org.VmCap)
 			if balance.SpendableMicroEUR == nil {
-				fmt.Printf("Balance:  %s EUR\n", formatEuro(balance.MicroEUR))
+				_, _ = fmt.Fprintf(out, "Balance:  %s EUR\n", formatEuro(balance.MicroEUR))
 			} else {
-				fmt.Printf("Billing:  %s\n", balance.BillingMode)
-				fmt.Printf("Paid:     %s EUR\n", formatEuro(balance.MicroEUR))
-				fmt.Printf("Promo:    %s EUR\n", formatEuro(balance.PromotionalMicroEUR))
+				_, _ = fmt.Fprintf(out, "Billing:  %s\n", balance.BillingMode)
+				_, _ = fmt.Fprintf(out, "Paid:     %s EUR\n", formatEuro(balance.MicroEUR))
+				_, _ = fmt.Fprintf(out, "Promo:    %s EUR\n", formatEuro(balance.PromotionalMicroEUR))
 				if balance.BillingMode != "internal" {
-					fmt.Printf("Usable:   %s EUR\n", formatEuro(*balance.SpendableMicroEUR))
+					_, _ = fmt.Fprintf(out, "Usable:   %s EUR\n", formatEuro(*balance.SpendableMicroEUR))
 				}
 			}
 			return nil
@@ -40,7 +44,9 @@ func orgsCmd(deps *Deps) *cobra.Command {
 	}
 
 	cmd.AddCommand(orgsSetLimitsCmd(deps), orgsListCmd(deps), orgsSwitchCmd(deps))
-	return cmd
+	return withJSON(cmd, "one object: org_id, zitadel_id, name, vm_cap, running_vms, max_projects, created_at, billing_mode,\n"+
+		"balance_micro_eur (what was paid), promotional_credit_micro_eur and spendable_credit_micro_eur, in micro-euro\n"+
+		"(1 EUR = 1000000); a value the API does not report is null.")
 }
 
 func orgsSetLimitsCmd(deps *Deps) *cobra.Command {
@@ -92,11 +98,17 @@ Without --org the caller's own org is targeted.`,
 				return fmt.Errorf("update org limits: %w", err)
 			}
 
-			fmt.Printf("Org:            %s (%s)\n", limits.Name, limits.ID)
-			fmt.Printf("Max projects:   %d\n", limits.MaxProjects)
-			fmt.Printf("VM cap:         %d\n", limits.VmCap)
-			fmt.Printf("Max CPU:        %d\n", limits.MaxCpu)
-			fmt.Printf("Max memory MB:  %d\n", limits.MaxMemoryMb)
+			if jsonMode(cmd) {
+				return writeJSON(cmd, orgLimitsJSON{OrgID: limits.ID, Name: limits.Name, MaxProjects: limits.MaxProjects, VMCap: limits.VmCap,
+					MaxCPU: limits.MaxCpu, MaxMemoryMB: limits.MaxMemoryMb})
+			}
+
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(out, "Org:            %s (%s)\n", limits.Name, limits.ID)
+			_, _ = fmt.Fprintf(out, "Max projects:   %d\n", limits.MaxProjects)
+			_, _ = fmt.Fprintf(out, "VM cap:         %d\n", limits.VmCap)
+			_, _ = fmt.Fprintf(out, "Max CPU:        %d\n", limits.MaxCpu)
+			_, _ = fmt.Fprintf(out, "Max memory MB:  %d\n", limits.MaxMemoryMb)
 			return nil
 		},
 	}
@@ -107,5 +119,5 @@ Without --org the caller's own org is targeted.`,
 	cmd.Flags().Int32Var(&maxCPU, "max-cpu", 0, "Maximum CPU cores per deployment")
 	cmd.Flags().Int32Var(&maxMemoryMB, "max-memory-mb", 0, "Maximum memory (MB) per deployment")
 
-	return cmd
+	return withJSON(cmd, "one object, the limits now in force: org_id, name, max_projects, vm_cap, max_cpu, max_memory_mb.")
 }

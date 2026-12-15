@@ -21,11 +21,17 @@ func billingCmd(deps *Deps) *cobra.Command {
 				// No profile is the normal state before a first purchase, so
 				// it gets an instruction rather than an error.
 				if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "no billing profile") {
+					if jsonMode(cmd) {
+						return writeJSON(cmd, billingProfileJSON{})
+					}
 					_, _ = fmt.Fprintln(out, "No billing details set. The balance cannot be topped up until they are.")
 					_, _ = fmt.Fprintln(out, "Set them with: heroctl billing set --help")
 					return nil
 				}
 				return fmt.Errorf("get billing profile: %w", err)
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newBillingProfileJSON(profile))
 			}
 
 			_, _ = fmt.Fprintf(out, "Type:     %s\n", profile.RecipientType)
@@ -45,7 +51,8 @@ func billingCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	cmd.AddCommand(billingSetCmd(deps))
-	return cmd
+	return withJSON(cmd, "one object: set (false when no billing details are set, then everything else is null), recipient_type, name,\n"+
+		"email, street, postal_code, city, country, vat_number, organization_number, vat_rate and vat_reverse_charge.")
 }
 
 func billingSetCmd(deps *Deps) *cobra.Command {
@@ -91,6 +98,9 @@ func billingSetCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("save billing profile: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newBillingProfileJSON(saved))
+			}
 
 			_, _ = fmt.Fprintln(out, "Billing details saved.")
 			if saved.VATReverseCharge {
@@ -112,5 +122,5 @@ func billingSetCmd(deps *Deps) *cobra.Command {
 	f.StringVar(&p.Country, "country", "", "ISO 3166-1 alpha-2 country code, e.g. DE")
 	f.StringVar(&p.VATNumber, "vat-number", "", "EU VAT number (business only; enables reverse charge)")
 	f.StringVar(&p.OrganizationNumber, "organization-number", "", "company register number")
-	return cmd
+	return withJSON(cmd, "the saved billing details, as billing prints them (set is true).")
 }

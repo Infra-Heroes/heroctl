@@ -40,6 +40,13 @@ func approvalsListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("list approvals: %w", err)
 			}
+			if jsonMode(cmd) {
+				items := make([]approvalJSON, 0, len(list))
+				for _, a := range list {
+					items = append(items, newApprovalJSON(a))
+				}
+				return writeJSON(cmd, items)
+			}
 			out := cmd.OutOrStdout()
 			if len(list) == 0 {
 				_, _ = fmt.Fprintln(out, "Nothing waits for approval.")
@@ -55,11 +62,11 @@ func approvalsListCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&status, "status", "pending", "pending, approved, denied, used, or empty for all")
-	return cmd
+	return withJSON(cmd, "an array, one object per approval: "+approvalFields)
 }
 
 func approvalsGetCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "get ID",
 		Short: "Show one request and whether it was decided",
 		Args:  cobra.ExactArgs(1),
@@ -68,14 +75,18 @@ func approvalsGetCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("get approval: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newApprovalJSON(*a))
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s wants %s (%s %s) - %s\n", a.ID, a.Agent, a.Action, a.Method, a.Path, a.Status)
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: "+approvalFields)
 }
 
 func approvalsDecideCmd(deps *Deps, decision, short string) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   decision + " ID",
 		Short: short,
 		Args:  cobra.ExactArgs(1),
@@ -84,15 +95,19 @@ func approvalsDecideCmd(deps *Deps, decision, short string) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("%s approval: %w", decision, err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, newApprovalJSON(*a))
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s (%s by %s)\n", a.ID, a.Status, a.Action, a.Agent)
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object, the approval as decided: "+approvalFields)
 }
 
 // agentsApprovalCmd switches the approval requirement of one agent.
 func agentsApprovalCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "approval NAME on|off",
 		Short: "Require a person for the agent's deploy, rollback, stop and deletes",
 		Args:  cobra.ExactArgs(2),
@@ -108,6 +123,9 @@ func agentsApprovalCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.SetAgentApproval(cmd.Context(), args[0], on); err != nil {
 				return fmt.Errorf("set approval: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, agentApprovalJSON{Agent: args[0], RequireApproval: on})
+			}
 			if on {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s now asks a person before deploy, promote, rollback, stop and deletes.\n", args[0])
 			} else {
@@ -116,4 +134,9 @@ func agentsApprovalCmd(deps *Deps) *cobra.Command {
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: agent, require_approval (the new setting).")
 }
+
+// approvalFields lists the keys of one approval in the --json help of the approvals commands.
+const approvalFields = "approval_id, agent, action, method, path, status, requested_by, created_at, expires_at,\n" +
+	"decided_by, decided_at and used_at (null until they happen)."

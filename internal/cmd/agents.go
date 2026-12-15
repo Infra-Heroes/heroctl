@@ -42,7 +42,7 @@ an owner or admin sets budgets, and never with an agent token.`,
 }
 
 func agentsBudgetListCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the agent budgets with today's spend",
 		Args:  cobra.NoArgs,
@@ -50,6 +50,14 @@ func agentsBudgetListCmd(deps *Deps) *cobra.Command {
 			budgets, err := deps.Client.ListAgentBudgets(cmd.Context())
 			if err != nil {
 				return fmt.Errorf("list agent budgets: %w", err)
+			}
+			if jsonMode(cmd) {
+				items := make([]agentBudgetJSON, 0, len(budgets))
+				for _, b := range budgets {
+					items = append(items, agentBudgetJSON{Agent: b.Agent, DailyLimitEUR: b.DailyLimitEUR, MaxVMs: b.MaxVMs,
+						SpentTodayEUR: b.SpentTodayEUR, RunningVMs: b.RunningVMs, UpdatedBy: strOrNil(b.UpdatedBy), UpdatedAt: strOrNil(b.UpdatedAt)})
+				}
+				return writeJSON(cmd, items)
 			}
 			out := cmd.OutOrStdout()
 			if len(budgets) == 0 {
@@ -71,6 +79,8 @@ func agentsBudgetListCmd(deps *Deps) *cobra.Command {
 			return w.Flush()
 		},
 	}
+	return withJSON(cmd, "an array, one object per agent with a budget: agent, daily_limit_eur and max_vms (null: no limit), spent_today_eur\n"+
+		"(since midnight UTC), running_vms, updated_by, updated_at.")
 }
 
 func agentsBudgetSetCmd(deps *Deps) *cobra.Command {
@@ -106,6 +116,10 @@ the command sets the whole budget, not one field of it.`,
 			if err != nil {
 				return fmt.Errorf("set agent budget: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, agentBudgetSetJSON{Agent: b.Agent, DailyLimitEUR: b.DailyLimitEUR, MaxVMs: b.MaxVMs,
+					UpdatedBy: strOrNil(b.UpdatedBy), UpdatedAt: strOrNil(b.UpdatedAt)})
+			}
 			daily, vms := "no daily limit", "no VM limit"
 			if b.DailyLimitEUR != nil {
 				daily = fmt.Sprintf("%.2f EUR a day", *b.DailyLimitEUR)
@@ -119,11 +133,11 @@ the command sets the whole budget, not one field of it.`,
 	}
 	cmd.Flags().Float64Var(&daily, "daily", 0, "Limit in EUR per day (UTC)")
 	cmd.Flags().IntVar(&maxVMs, "max-vms", 0, "Most VMs the agent may run at once (0: none)")
-	return cmd
+	return withJSON(cmd, "one object, the budget as saved: agent, daily_limit_eur, max_vms (null: no limit), updated_by, updated_at.")
 }
 
 func agentsBudgetRmCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "rm <agent>",
 		Short: "Remove an agent's budget",
 		Args:  cobra.ExactArgs(1),
@@ -131,10 +145,14 @@ func agentsBudgetRmCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.DeleteAgentBudget(cmd.Context(), args[0]); err != nil {
 				return fmt.Errorf("remove agent budget: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, agentBudgetRemovedJSON{Agent: args[0], Removed: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Agent %s has no budget any more.\n", args[0])
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: agent, removed (true; an agent without a budget is an error).")
 }
 
 func agentsKillCmd(deps *Deps) *cobra.Command {
@@ -166,6 +184,9 @@ no token: its logins are blocked until "heroctl agents unblock".`,
 			if err != nil {
 				return fmt.Errorf("kill agent: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, agentKilledJSON{Agent: k.Agent, RevokedTokens: k.RevokedTokens, StoppedVMs: k.StoppedVMs, Blocked: k.Blocked})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Agent %s stopped: %d tokens revoked, %d VMs stopped.\n",
 				k.Agent, k.RevokedTokens, k.StoppedVMs)
 			if k.Blocked {
@@ -175,11 +196,12 @@ no token: its logins are blocked until "heroctl agents unblock".`,
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (for scripts)")
-	return cmd
+	return withJSON(cmd, "one object: agent, revoked_tokens, stopped_vms, blocked (true: the agent signs in through a connector and its\n"+
+		"logins are refused until \"heroctl agents unblock\"). Without --yes it refuses, before anything is sent.")
 }
 
 func agentsUnblockCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "unblock <agent>",
 		Short: "Allow a connector agent again after an emergency stop",
 		Long: `Lifts the emergency stop of an agent that signs in through a connector,
@@ -192,6 +214,9 @@ Only an owner or admin can do this.`,
 			if err != nil {
 				return fmt.Errorf("unblock agent: %w", err)
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, agentUnblockedJSON{Agent: u.Agent, Unblocked: u.Unblocked})
+			}
 			if !u.Unblocked {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Agent %s was not blocked.\n", u.Agent)
 				return nil
@@ -200,4 +225,5 @@ Only an owner or admin can do this.`,
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: agent, unblocked (false: the agent was not blocked, which is not an error).")
 }

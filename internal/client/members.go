@@ -130,7 +130,16 @@ func (c *Client) RevokeInvitation(ctx context.Context, invitationID string) erro
 	return c.do(ctx, http.MethodDelete, "/api/v1/invitations/"+invitationID, nil, nil)
 }
 
+// InvitationAccepted is the response from POST /api/v1/invitations/{token}/accept: the
+// organisation the caller joined and the role it gave.
+type InvitationAccepted struct {
+	OrgID   string `json:"org_id"`
+	OrgRole string `json:"org_role"`
+	Email   string `json:"email"`
+}
+
 // AcceptInvitation accepts an invitation using a token. Requires authentication.
-func (c *Client) AcceptInvitation(ctx context.Context, token string) error {
-	return c.do(ctx, http.MethodPost, "/api/v1/invitations/"+token+"/accept", nil, nil)
+func (c *Client) AcceptInvitation(ctx context.Context, token string) (*InvitationAccepted, error) {
+	var out InvitationAccepted
+	return &out, c.do(ctx, http.MethodPost, "/api/v1/invitations/"+token+"/accept", nil, &out)
 }

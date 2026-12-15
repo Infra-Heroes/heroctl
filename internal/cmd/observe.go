@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"text/tabwriter"
 
@@ -215,11 +214,19 @@ about what changed and are left out; --all shows them as well.`,
 			if err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				items := make([]auditEntryJSON, 0, len(entries))
+				for _, e := range entries {
+					items = append(items, auditEntryJSON{Action: e.Action, Actor: strOrNil(e.Actor), ActorEmail: strOrNil(e.ActorEmail),
+						Agent: strOrNil(e.Agent), Target: strOrNil(e.Target), Detail: strOrNil(e.Detail), CreatedAt: strOrNil(e.CreatedAt)})
+				}
+				return writeJSON(cmd, items)
+			}
 			if len(entries) == 0 {
-				fmt.Println("Nothing to show in the audit log.")
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Nothing to show in the audit log.")
 				return nil
 			}
-			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "WHEN\tACTION\tBY\tTARGET\tDETAIL")
 			for _, e := range entries {
 				by := dash(actorName(e.Actor, e.ActorEmail))
@@ -233,7 +240,8 @@ about what changed and are left out; --all shows them as well.`,
 	}
 	cmd.Flags().IntVar(&limit, "limit", 20, "How many entries to show (newest first)")
 	cmd.Flags().BoolVar(&all, "all", false, "Include the per-request entries (api.request)")
-	return cmd
+	return withJSON(cmd, "an array, newest first, one object per entry: action, actor (the sign-in ID), actor_email, agent (the AI agent whose\n"+
+		"token made the call; actor is then the person it acts for), target, detail, created_at.")
 }
 
 // collectAudit reads pages until it has limit entries worth showing, or the log

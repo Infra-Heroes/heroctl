@@ -12,9 +12,10 @@ import (
 // The shared mechanism behind --json.
 //
 // --json is one persistent flag on the root command. A command opts in by
-// carrying the annotationJSON annotation (markJSON); every other command
-// refuses the flag before it does anything, so a caller never gets text where it
-// asked for JSON. A test can walk the command tree and read supportsJSON.
+// carrying the annotationJSON annotation (markJSON); a command that never can is an
+// exception (markNoJSON). A command that is neither refuses the flag before it does
+// anything, so a caller never gets text where it asked for JSON. A test walks the
+// command tree and requires every runnable command to be one or the other.
 //
 // In JSON mode a command writes exactly one JSON value to stdout (writeJSON).
 // Everything a person would read while it runs (progress, prompts, warnings,
@@ -28,12 +29,11 @@ import (
 const annotationJSON = "heroctl/json"
 
 // annotationNoJSON marks a command that never supports --json, and holds the
-// reason. Unlike a command that is merely not converted yet, it is a permanent
-// exception: it cannot produce one JSON result.
+// reason: it cannot produce one JSON result.
 const annotationNoJSON = "heroctl/json-exception"
 
 // jsonFlagUsage is the help of the root's --json flag.
-const jsonFlagUsage = "Print one JSON result on stdout; progress and prompts go to stderr (supported commands only)"
+const jsonFlagUsage = "Print one JSON result on stdout; progress and prompts go to stderr (not on the commands listed in heroctl --help)"
 
 // jsonFailureHelp is the sentence every command with --json repeats in its help.
 const jsonFailureHelp = `Progress, prompts and diagnostics go to stderr, and nothing is ever asked: where a
@@ -92,6 +92,8 @@ func checkJSONSupported(cmd *cobra.Command) error {
 	if reason := jsonException(cmd); reason != "" {
 		return fmt.Errorf("%s does not support --json: %s", cmd.CommandPath(), reason)
 	}
+	// Every command is marked or an exception (a test checks the tree); this guards a
+	// command that is added without either.
 	return fmt.Errorf("%s does not support --json yet", cmd.CommandPath())
 }
 
@@ -153,8 +155,8 @@ func commandByPath(root *cobra.Command, path string) *cobra.Command {
 func jsonHelp() string {
 	var b strings.Builder
 	b.WriteString("With --json a command prints one JSON result on stdout for automation; progress and\n")
-	b.WriteString("prompts go to stderr. Commands that do not support it yet refuse the flag. These never\n")
-	b.WriteString("will, and reject --json with an error:\n\n")
+	b.WriteString("prompts go to stderr. Every command supports it except these, which reject --json with an\n")
+	b.WriteString("error:\n\n")
 	for _, g := range jsonExceptions {
 		names := make([]string, len(g.paths))
 		for i, p := range g.paths {
