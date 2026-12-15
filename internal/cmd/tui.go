@@ -30,11 +30,14 @@ var runTUI = tui.Run
 
 // pauseScript runs heroctl with the palette's arguments ("$0" "$@", never
 // parsed by the shell) and waits for enter, so the output stays readable.
-const pauseScript = `"$0" "$@"; s=$?; printf '\n[exit %s] press enter to return ' "$s"; read _`
+// It ends with the command's own exit status, not read's, so that the TUI shows a
+// failed command as failed.
+const pauseScript = `"$0" "$@"; s=$?; printf '\n[exit %s] press enter to return ' "$s"; read _; exit $s`
 
 // pauseOnErrorScript is pauseScript for interactive commands: it waits only
 // when the command failed, so its error stays on screen.
-const pauseOnErrorScript = `"$0" "$@" || { printf '\npress enter to return '; read _; }`
+// It keeps the command's exit status, too.
+const pauseOnErrorScript = `"$0" "$@" || { s=$?; printf '\npress enter to return '; read _; exit $s; }`
 
 func tuiOptions(root *cobra.Command, deps *Deps) tui.Options {
 	self, err := os.Executable()

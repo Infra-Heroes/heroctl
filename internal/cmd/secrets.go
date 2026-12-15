@@ -104,31 +104,47 @@ func secretsListCmd(deps *Deps) *cobra.Command {
 
 func secretsDeleteCmd(deps *Deps) *cobra.Command {
 	var projectName string
+	var yes func() bool
 
 	cmd := &cobra.Command{
 		Use:   "delete <key>",
 		Short: "Delete a secret from a project",
-		Args:  cobra.ExactArgs(1),
+		Long: `Deletes a secret of a project. Its value cannot be recovered.
+
+` + confirmHelp("the secret"),
+		Example: `  heroctl secrets delete DATABASE_URL --project shop
+  heroctl secrets delete DATABASE_URL --project shop --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			key := args[0]
+			retry := fmt.Sprintf("heroctl secrets delete %s --project %s --yes", key, projectName)
+			noTerminal := fmt.Errorf("deleting secret %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", key, projectName, retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 
 			project, err := resolveProject(ctx, deps, projectName)
 			if err != nil {
 				return err
 			}
 
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete secret %q in project %q? Its value cannot be recovered.", key, projectName), noTerminal, retry)
+			if err != nil || !ok {
+				return err
+			}
 			if err := deps.Client.DeleteSecret(ctx, project.ID, key); err != nil {
 				return fmt.Errorf("delete secret: %w", err)
 			}
 
-			fmt.Printf("Secret %q deleted.\n", key)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Secret %q deleted.\n", key)
 			return nil
 		},
 	}
 
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
+	yes = yesFlag(cmd, false)
 
 	return cmd
 }

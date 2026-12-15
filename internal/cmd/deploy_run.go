@@ -47,7 +47,7 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	// A deploy with volumes stops the running version first and needs a yes. If
 	// nobody can be asked, say so now, before anything is built or submitted.
 	if len(heroCfg.Volumes) > 0 {
-		if err := confirmRefusal(cmd, o.yes, volumesNoTerminal(o.projectName)); err != nil {
+		if err := confirmRefusal(cmd, o.yes, volumesNoTerminal(o.projectName), volumesRetry(o.projectName)); err != nil {
 			return err
 		}
 	}
@@ -316,6 +316,11 @@ func volumesNoTerminal(projectName string) error {
 	return fmt.Errorf("this app has volumes attached, so deploying stops the running version first, which causes brief downtime; that needs confirmation and there is no terminal to ask on. To deploy anyway, run: heroctl deploy --project %s --yes", projectName)
 }
 
+// volumesRetry is the deploy command with --yes, named by the --json refusal.
+func volumesRetry(projectName string) string {
+	return fmt.Sprintf("heroctl deploy --project %s --yes", projectName)
+}
+
 // confirmVolumes asks before a deploy with volumes, which stops the running
 // version first; it reports whether to go on. The question goes to stderr.
 func confirmVolumes(cmd *cobra.Command, volumeAttachments []client.VolumeAttachment, o deployOptions) (bool, error) {
@@ -327,7 +332,7 @@ func confirmVolumes(cmd *cobra.Command, volumeAttachments []client.VolumeAttachm
 	prompt := "Warning: this app has volumes attached.\n" +
 		"If an active deployment exists it will be stopped before the new one starts, causing brief downtime.\n" +
 		"Continue?"
-	return confirmDestructiveWith(cmd, o.yes, prompt, volumesNoTerminal(o.projectName))
+	return confirmDestructiveWith(cmd, o.yes, prompt, volumesNoTerminal(o.projectName), volumesRetry(o.projectName))
 }
 
 // deployResult is the JSON result of `heroctl deploy`: the common wait fields and

@@ -246,7 +246,8 @@ Example:
 			printRollbackTarget(out, app, rev, got)
 			noTerminal := fmt.Errorf("rolling back %q in project %q to revision %s needs confirmation and there is no terminal to ask on; to roll back, run: heroctl deployments rollback %s %s --project %s --yes",
 				app, projectName, rev.ID, app, rev.ID, projectName)
-			ok, err := confirmDestructiveWith(cmd, yes || force, "Redeploy it?", noTerminal)
+			retry := fmt.Sprintf("heroctl deployments rollback %s %s --project %s --yes", app, rev.ID, projectName)
+			ok, err := confirmDestructiveWith(cmd, yes || force, "Redeploy it?", noTerminal, retry)
 			if err != nil || !ok {
 				return err
 			}

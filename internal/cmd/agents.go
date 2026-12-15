@@ -157,7 +157,8 @@ no token: its logins are blocked until "heroctl agents unblock".`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			agent := args[0]
 			ok, err := confirmDestructive(cmd, yes, "kill",
-				fmt.Sprintf("Revoke every token of agent %s and stop all of its VMs? [y/N] ", agent))
+				fmt.Sprintf("Revoke every token of agent %s and stop all of its VMs?", agent),
+				fmt.Sprintf("heroctl agents kill %s --yes", agent))
 			if err != nil || !ok {
 				return err
 			}

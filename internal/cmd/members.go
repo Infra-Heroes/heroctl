@@ -98,18 +98,32 @@ func membersInviteCmd(deps *Deps) *cobra.Command {
 }
 
 func membersRemoveCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	var yes func() bool
+	cmd := &cobra.Command{
 		Use:   "remove <principalID>",
 		Short: "Remove a member from the org",
-		Args:  cobra.ExactArgs(1),
+		Long: `Removes a member from the organisation. They lose access to it and its projects.
+
+` + confirmHelp("the member"),
+		Example: `  heroctl members remove <principal-id>
+  heroctl members remove <principal-id> --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			retry := fmt.Sprintf("heroctl members remove %s --yes", args[0])
+			noTerminal := fmt.Errorf("removing member %s needs confirmation and there is no terminal to ask on; to remove them, run: %s", args[0], retry)
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Remove member %s from the organisation? They lose access to it and its projects.", args[0]), noTerminal, retry)
+			if err != nil || !ok {
+				return err
+			}
 			if err := deps.Client.RemoveOrgMember(cmd.Context(), args[0]); err != nil {
 				return err
 			}
-			fmt.Printf("Member %s removed.\n", args[0])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Member %s removed.\n", args[0])
 			return nil
 		},
 	}
+	yes = yesFlag(cmd, false)
+	return cmd
 }
 
 func membersSetRoleCmd(deps *Deps) *cobra.Command {
@@ -163,19 +177,33 @@ func membersInvitationsListCmd(deps *Deps) *cobra.Command {
 }
 
 func membersInvitationsRevokeCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	var yes func() bool
+	cmd := &cobra.Command{
 		Use:   "revoke <id>",
 		Short: "Revoke a pending invitation",
-		Args:  cobra.ExactArgs(1),
+		Long: `Revokes a pending invitation. Its token stops working.
+
+` + confirmHelp("the invitation"),
+		Example: `  heroctl members invitations revoke <invitation-id>
+  heroctl members invitations revoke <invitation-id> --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
+			retry := fmt.Sprintf("heroctl members invitations revoke %s --yes", id)
+			noTerminal := fmt.Errorf("revoking invitation %s needs confirmation and there is no terminal to ask on; to revoke it, run: %s", id, retry)
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Revoke invitation %s? Its token stops working.", id), noTerminal, retry)
+			if err != nil || !ok {
+				return err
+			}
 			if err := deps.Client.RevokeInvitation(cmd.Context(), id); err != nil {
 				return err
 			}
-			fmt.Printf("Invitation %s revoked.\n", id)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Invitation %s revoked.\n", id)
 			return nil
 		},
 	}
+	yes = yesFlag(cmd, false)
+	return cmd
 }
 
 // acceptInviteCmd is a top-level command for accepting an invitation token.
@@ -219,21 +247,30 @@ func resolveMember(cmd *cobra.Command, deps *Deps, who string) (*client.OrgMembe
 }
 
 func membersTransferOwnerCmd(deps *Deps) *cobra.Command {
-	var yes bool
+	var yes func() bool
 	cmd := &cobra.Command{
 		Use:   "transfer-owner <email|principalID>",
 		Short: "Hand the organisation to another member; you stay on as an admin",
 		Long: "Hand the organisation to another member. Only its owner can, the member must\n" +
 			"already belong to the organisation, and you stay on as an admin. Only the new\n" +
-			"owner can hand it back.",
+			"owner can hand it back.\n\n" + confirmHelp("who gets the organisation"),
+		Example: `  heroctl members transfer-owner anna@example.com
+  heroctl members transfer-owner anna@example.com --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			retry := fmt.Sprintf("heroctl members transfer-owner %s --yes", args[0])
+			noTerminal := fmt.Errorf("handing the organisation to %s needs confirmation and there is no terminal to ask on; to hand it over, run: %s", args[0], retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 			m, err := resolveMember(cmd, deps, args[0])
 			if err != nil {
 				return err
 			}
-			if !yes {
-				return fmt.Errorf("this hands the organisation to %s; run again with --yes to confirm", m.Email)
+			prompt := fmt.Sprintf("Hand the organisation to %s? You stay on as an admin, and only the new owner can hand it back.", m.Email)
+			ok, err := confirmDestructiveWith(cmd, yes(), prompt, noTerminal, retry)
+			if err != nil || !ok {
+				return err
 			}
 			if err := deps.Client.TransferOwnership(cmd.Context(), m.PrincipalID); err != nil {
 				return err
@@ -242,6 +279,6 @@ func membersTransferOwnerCmd(deps *Deps) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "Confirm the handover")
+	yes = yesFlag(cmd, false)
 	return cmd
 }

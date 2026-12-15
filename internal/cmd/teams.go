@@ -106,13 +106,29 @@ func teamsCreateCmd(deps *Deps) *cobra.Command {
 }
 
 func teamsDeleteCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	var yes func() bool
+	cmd := &cobra.Command{
 		Use:   "delete <team>",
 		Short: "Delete a team; its members lose the projects they had through it",
-		Args:  cobra.ExactArgs(1),
+		Long: `Deletes a team. Its members lose the projects they had through it. This cannot be undone.
+
+` + confirmHelp("the team"),
+		Example: `  heroctl teams delete backend
+  heroctl teams delete backend --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			retry := fmt.Sprintf("heroctl teams delete %s --yes", args[0])
+			noTerminal := fmt.Errorf("deleting team %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", args[0], retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 			t, err := resolveTeam(cmd, deps, args[0])
 			if err != nil {
+				return err
+			}
+			prompt := fmt.Sprintf("Delete team %q? Its members lose the projects they had through it; it cannot be undone.", t.Name)
+			ok, err := confirmDestructiveWith(cmd, yes(), prompt, noTerminal, retry)
+			if err != nil || !ok {
 				return err
 			}
 			if err := deps.Client.DeleteTeam(cmd.Context(), t.ID); err != nil {
@@ -122,6 +138,8 @@ func teamsDeleteCmd(deps *Deps) *cobra.Command {
 			return nil
 		},
 	}
+	yes = yesFlag(cmd, false)
+	return cmd
 }
 
 func teamsMemberCmd(deps *Deps, use, short string, in bool) *cobra.Command {

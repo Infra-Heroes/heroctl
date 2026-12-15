@@ -156,6 +156,8 @@ func newRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
 	addJSONFlag(root)
+	applyJSONExceptions(root)
+	root.Long = root.Short + "\n\n" + jsonHelp()
 
 	root.SetVersionTemplate("heroctl {{.Version}}\n")
 	return root

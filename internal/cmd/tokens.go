@@ -161,32 +161,57 @@ func tokensListCmd(deps *Deps) *cobra.Command {
 }
 
 func tokensDeleteCmd(deps *Deps) *cobra.Command {
+	var yes func() bool
 	cmd := &cobra.Command{
 		Use:   "delete <id>",
 		Short: "Delete/revoke a personal access token by ID",
-		Args:  cobra.ExactArgs(1),
+		Long: `Deletes a personal access token. Whatever uses it stops working at once. This cannot be undone.
+
+` + confirmHelp("the token"),
+		Example: `  heroctl tokens delete <token-id>
+  heroctl tokens delete <token-id> --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			id := args[0]
+			retry := fmt.Sprintf("heroctl tokens delete %s --yes", id)
+			noTerminal := fmt.Errorf("deleting token %s needs confirmation and there is no terminal to ask on; to delete it, run: %s", id, retry)
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete token %s? Whatever uses it stops working at once; it cannot be undone.", id), noTerminal, retry)
+			if err != nil || !ok {
+				return err
+			}
 
 			if err := deps.Client.DeletePAT(ctx, id); err != nil {
 				return fmt.Errorf("delete token: %w", err)
 			}
 
-			fmt.Printf("Token %s deleted/revoked.\n", id)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Token %s deleted/revoked.\n", id)
 			return nil
 		},
 	}
+	yes = yesFlag(cmd, false)
 
 	return cmd
 }
 
 func tokensRevokeAgentCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	var yes func() bool
+	cmd := &cobra.Command{
 		Use:   "revoke-agent <agent>",
 		Short: "Revoke every token you handed to one AI agent",
-		Args:  cobra.ExactArgs(1),
+		Long: `Revokes every token you handed to one AI agent. Anything that uses them stops working.
+
+` + confirmHelp("the agent"),
+		Example: `  heroctl tokens revoke-agent claude-code
+  heroctl tokens revoke-agent claude-code --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			retry := fmt.Sprintf("heroctl tokens revoke-agent %s --yes", args[0])
+			noTerminal := fmt.Errorf("revoking the tokens of agent %s needs confirmation and there is no terminal to ask on; to revoke them, run: %s", args[0], retry)
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Revoke every token you handed to agent %s? Anything that uses them stops working.", args[0]), noTerminal, retry)
+			if err != nil || !ok {
+				return err
+			}
 			n, err := deps.Client.RevokeAgentTokens(cmd.Context(), args[0])
 			if err != nil {
 				return fmt.Errorf("revoke agent tokens: %w", err)
@@ -195,6 +220,8 @@ func tokensRevokeAgentCmd(deps *Deps) *cobra.Command {
 			return nil
 		},
 	}
+	yes = yesFlag(cmd, false)
+	return cmd
 }
 
 // expiryText: the date a token stops working, or that it does not.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -25,6 +26,11 @@ import (
 
 // annotationJSON marks a command that supports --json.
 const annotationJSON = "heroctl/json"
+
+// annotationNoJSON marks a command that never supports --json, and holds the
+// reason. Unlike a command that is merely not converted yet, it is a permanent
+// exception: it cannot produce one JSON result.
+const annotationNoJSON = "heroctl/json-exception"
 
 // jsonFlagUsage is the help of the root's --json flag.
 const jsonFlagUsage = "Print one JSON result on stdout; progress and prompts go to stderr (supported commands only)"
@@ -61,13 +67,105 @@ func jsonMode(cmd *cobra.Command) bool {
 	return err == nil && on
 }
 
+// markNoJSON declares that cmd never supports --json, for the reason given (the
+// text after "because it": it starts the TUI, it is interactive, ...).
+func markNoJSON(cmd *cobra.Command, reason string) *cobra.Command {
+	if cmd.Annotations == nil {
+		cmd.Annotations = map[string]string{}
+	}
+	cmd.Annotations[annotationNoJSON] = reason
+	return cmd
+}
+
+// jsonException is the reason cmd never supports --json, or "" if it is not an
+// exception.
+func jsonException(cmd *cobra.Command) string {
+	return cmd.Annotations[annotationNoJSON]
+}
+
 // checkJSONSupported is the guard of the root's PersistentPreRunE: --json on a
 // command that does not support it is an error, before anything else happens.
 func checkJSONSupported(cmd *cobra.Command) error {
-	if jsonMode(cmd) && !supportsJSON(cmd) {
-		return fmt.Errorf("%s does not support --json yet", cmd.CommandPath())
+	if !jsonMode(cmd) || supportsJSON(cmd) {
+		return nil
+	}
+	if reason := jsonException(cmd); reason != "" {
+		return fmt.Errorf("%s does not support --json: %s", cmd.CommandPath(), reason)
+	}
+	return fmt.Errorf("%s does not support --json yet", cmd.CommandPath())
+}
+
+// The commands that never support --json, with the reason each gives. They are
+// marked on the tree by applyJSONExceptions and listed in the root's help.
+const (
+	reasonTUI         = "it starts the interactive TUI"
+	reasonSession     = "it opens an interactive session"
+	reasonRunsCommand = "it prints the output of the command it runs"
+	reasonLogs        = "it passes the app's log lines through as they come"
+	reasonLogin       = "it is interactive"
+	reasonMCP         = "it speaks the MCP protocol on stdin and stdout"
+)
+
+// rootName is how the help names the root command, which "heroctl" alone on the
+// command line starts as the TUI.
+const rootName = "heroctl (without a command)"
+
+// jsonExceptions groups the permanent exceptions by reason. A path is the full
+// command path.
+var jsonExceptions = []struct {
+	paths  []string
+	reason string
+}{
+	{[]string{"heroctl", "heroctl tui"}, reasonTUI},
+	{[]string{"heroctl console", "heroctl sandbox console"}, reasonSession},
+	{[]string{"heroctl exec", "heroctl sandbox exec"}, reasonRunsCommand},
+	{[]string{"heroctl logs"}, reasonLogs},
+	{[]string{"heroctl login", "heroctl signup"}, reasonLogin},
+	{[]string{"heroctl mcp"}, reasonMCP},
+}
+
+// applyJSONExceptions marks the exceptions on the tree under root.
+func applyJSONExceptions(root *cobra.Command) {
+	for _, g := range jsonExceptions {
+		for _, path := range g.paths {
+			if c := commandByPath(root, path); c != nil {
+				markNoJSON(c, g.reason)
+			}
+		}
+	}
+}
+
+// commandByPath finds the command with the full path (root name included).
+func commandByPath(root *cobra.Command, path string) *cobra.Command {
+	if root.CommandPath() == path {
+		return root
+	}
+	for _, sub := range root.Commands() {
+		if c := commandByPath(sub, path); c != nil {
+			return c
+		}
 	}
 	return nil
+}
+
+// jsonHelp is the paragraph of the root's help about --json: what it does and
+// which commands never support it.
+func jsonHelp() string {
+	var b strings.Builder
+	b.WriteString("With --json a command prints one JSON result on stdout for automation; progress and\n")
+	b.WriteString("prompts go to stderr. Commands that do not support it yet refuse the flag. These never\n")
+	b.WriteString("will, and reject --json with an error:\n\n")
+	for _, g := range jsonExceptions {
+		names := make([]string, len(g.paths))
+		for i, p := range g.paths {
+			names[i] = strings.TrimPrefix(p, "heroctl ")
+			if p == "heroctl" {
+				names[i] = rootName
+			}
+		}
+		fmt.Fprintf(&b, "  %s: %s\n", strings.Join(names, ", "), g.reason)
+	}
+	return b.String()
 }
 
 // progressOut is where a command writes what a person reads while it runs:

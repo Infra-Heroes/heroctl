@@ -14,6 +14,25 @@ import (
 	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
+// yesFlag registers --yes/-y, the one way to skip a confirmation. With withForce
+// the old name --force stays as a hidden alias, so existing scripts go on working.
+// The returned func reports whether either was given.
+func yesFlag(cmd *cobra.Command, withForce bool) func() bool {
+	var yes, force bool
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation (needed without a terminal)")
+	if withForce {
+		cmd.Flags().BoolVar(&force, "force", false, "Same as --yes")
+		_ = cmd.Flags().MarkHidden("force")
+	}
+	return func() bool { return yes || force }
+}
+
+// confirmHelp is the paragraph every confirming command repeats in its help: it
+// asks first, naming the effect, and refuses without a terminal unless --yes is given.
+func confirmHelp(effect string) string {
+	return "Asks first and names " + effect + ": in a terminal anything but \"y\" or \"yes\" (including\njust Enter) aborts. Without a terminal it refuses and sends nothing, unless --yes is given."
+}
+
 // findVolume looks a volume up by name in a project.
 func findVolume(ctx context.Context, deps *Deps, projectName, name string) (*client.Project, *client.Volume, error) {
 	project, err := resolveProject(ctx, deps, projectName)
@@ -32,12 +51,8 @@ func findVolume(ctx context.Context, deps *Deps, projectName, name string) (*cli
 	return nil, nil, fmt.Errorf("volume %q not found in project %q", name, projectName)
 }
 
-// confirm asks a yes/no question. Anything but y or yes is a no.
-func confirm(in io.Reader, prompt string) bool {
-	return confirmTo(in, os.Stdout, prompt)
-}
-
-// confirmTo is confirm with the prompt written to w.
+// confirmTo asks a yes/no question, with the prompt written to w. Anything but y
+// or yes is a no.
 func confirmTo(in io.Reader, w io.Writer, prompt string) bool {
 	_, _ = fmt.Fprint(w, prompt+" [y/N] ")
 	scanner := bufio.NewScanner(in)
@@ -139,48 +154,65 @@ func snapshotsCreateCmd(deps *Deps) *cobra.Command {
 }
 
 func snapshotsDeleteCmd(deps *Deps) *cobra.Command {
-	var (
-		projectName string
-		force       bool
-	)
+	var projectName string
+	var yes func() bool
 	cmd := &cobra.Command{
 		Use:   "delete <volume> <snapshot>",
 		Short: "Remove a recovery point",
-		Args:  cobra.ExactArgs(2),
+		Long: `Removes one recovery point of a volume. The volume and its data stay as they are.
+
+` + confirmHelp("the recovery point"),
+		Example: `  heroctl volumes snapshots delete data snap-1 --project app
+  heroctl volumes snapshots delete data snap-1 --project app --yes`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			retry := fmt.Sprintf("heroctl volumes snapshots delete %s %s --project %s --yes", args[0], args[1], projectName)
+			noTerminal := fmt.Errorf("removing recovery point %q of volume %q in project %q needs confirmation and there is no terminal to ask on; to remove it, run: %s", args[1], args[0], projectName, retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 			project, vol, err := findVolume(ctx, deps, projectName, args[0])
 			if err != nil {
 				return err
 			}
-			if !force && !confirm(os.Stdin, fmt.Sprintf("Remove recovery point %q of volume %q?", args[1], vol.Name)) {
-				fmt.Println("Aborted.")
-				return nil
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Remove recovery point %q of volume %q?", args[1], vol.Name), noTerminal, retry)
+			if err != nil || !ok {
+				return err
 			}
 			if err := deps.Client.DeleteSnapshot(ctx, project.ID, vol.ID, args[1]); err != nil {
 				return fmt.Errorf("delete snapshot: %w", err)
 			}
-			fmt.Printf("Recovery point %q removed.\n", args[1])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Recovery point %q removed.\n", args[1])
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	cmd.Flags().BoolVar(&force, "force", false, "Skip confirmation prompt")
+	yes = yesFlag(cmd, true)
 	return cmd
 }
 
 func snapshotsRestoreCmd(deps *Deps) *cobra.Command {
-	var (
-		projectName string
-		force       bool
-	)
+	var projectName string
+	var yes func() bool
 	cmd := &cobra.Command{
 		Use:   "restore <volume> <snapshot>",
 		Short: "Roll a volume back to a recovery point (discards everything written since)",
-		Args:  cobra.ExactArgs(2),
+		Long: `Rolls a volume back to one of its recovery points. Everything written since is
+discarded and there is no undo.
+
+` + confirmHelp("what is lost"),
+		Example: `  heroctl volumes snapshots restore data snap-1 --project app
+  heroctl volumes snapshots restore data snap-1 --project app --yes`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			retry := fmt.Sprintf("heroctl volumes snapshots restore %s %s --project %s --yes", args[0], args[1], projectName)
+			noTerminal := fmt.Errorf("rolling volume %q in project %q back to %q needs confirmation and there is no terminal to ask on; to restore it, run: %s", args[0], projectName, args[1], retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 			project, vol, err := findVolume(ctx, deps, projectName, args[0])
 			if err != nil {
 				return err
@@ -188,21 +220,21 @@ func snapshotsRestoreCmd(deps *Deps) *cobra.Command {
 			// Not refused here on the volume's status: a stopped deployment keeps its
 			// volume reserved ("attached"), and the server alone knows whether
 			// anything still runs or holds the disk. Its answer names the reason.
-			if !force && !confirm(os.Stdin, fmt.Sprintf(
-				"Roll volume %q back to %q? Everything written since is discarded and there is no undo.", vol.Name, args[1])) {
-				fmt.Println("Aborted.")
-				return nil
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf(
+				"Roll volume %q back to %q? Everything written since is discarded and there is no undo.", vol.Name, args[1]), noTerminal, retry)
+			if err != nil || !ok {
+				return err
 			}
 			if err := deps.Client.RestoreSnapshot(ctx, project.ID, vol.ID, args[1]); err != nil {
 				return fmt.Errorf("restore snapshot: %w", err)
 			}
-			fmt.Printf("Volume %q restored to %q.\n", vol.Name, args[1])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q restored to %q.\n", vol.Name, args[1])
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	cmd.Flags().BoolVar(&force, "force", false, "Skip confirmation prompt")
+	yes = yesFlag(cmd, true)
 	return cmd
 }
 
