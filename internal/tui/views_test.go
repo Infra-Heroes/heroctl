@@ -159,7 +159,7 @@ func TestSandboxActions(t *testing.T) {
 		t.Fatalf("start %v", c.ran)
 	}
 	m = press(m, "w")
-	has(t, m, "sandbox reset box1 --yes --project shop")
+	has(t, m, "sandbox reset box1 --project shop")
 	m = press(m, "n")
 	c.out["sandbox list --project shop"] = "No sandboxes.\n"
 	m = press(m, "r", "c")

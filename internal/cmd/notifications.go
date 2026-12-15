@@ -121,22 +121,39 @@ func notificationsTestCmd(deps *Deps) *cobra.Command {
 }
 
 func notificationsDeleteCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	var yes func() bool
+	cmd := &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Remove an alert channel",
-		Args:  cobra.ExactArgs(1),
+		Long: `Removes an alert channel. Alerts are no longer sent to it.
+
+` + confirmHelp("the channel"),
+		Example: `  heroctl notifications delete ops-slack
+  heroctl notifications delete ops-slack --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			retry := fmt.Sprintf("heroctl notifications delete %s --yes", args[0])
+			noTerminal := fmt.Errorf("deleting alert channel %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", args[0], retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 			id, err := channelIDs(cmd.Context(), deps, args)
 			if err != nil {
+				return err
+			}
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete alert channel %q? Alerts are no longer sent to it.", args[0]), noTerminal, retry)
+			if err != nil || !ok {
 				return err
 			}
 			if err := deps.Client.DeleteNotificationChannel(cmd.Context(), id[0]); err != nil {
 				return fmt.Errorf("delete channel: %w", err)
 			}
-			fmt.Printf("Channel %q removed.\n", args[0])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Channel %q removed.\n", args[0])
 			return nil
 		},
 	}
+	yes = yesFlag(cmd, false)
+	return cmd
 }
 
 // channelIDs turns channel names into ids. The name "none" alone means no

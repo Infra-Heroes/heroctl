@@ -112,7 +112,7 @@ func TestTokensListAndRevokeAgent(t *testing.T) {
 	if !strings.Contains(lines[len(lines)-1], " - ") {
 		t.Errorf("a plain token shows no agent: %q", lines[len(lines)-1])
 	}
-	out, err = runTokenCmd(t, tokensCmd(deps), "revoke-agent", "claude-code")
+	out, err = runTokenCmd(t, tokensCmd(deps), "revoke-agent", "claude-code", "--yes")
 	if err != nil || !strings.Contains(out, "Revoked 2 tokens of agent claude-code.") || api.revoked[0] != "claude-code" {
 		t.Fatalf("revoke: %v %q %v", err, out, api.revoked)
 	}

@@ -148,3 +148,45 @@ func TestTUICaptureAndCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The TUI runs a command through the pause script and learns how it went from the
+// script's exit status. It must be the command's, not the status of the final read.
+func TestPauseScriptsKeepTheStatusOfTheCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name, script, cmd string
+		stdin             string
+		want              int
+	}{
+		{"pause: failing command", pauseScript, "exit 3", "\n", 3},
+		{"pause: failing command, stdin closed", pauseScript, "exit 3", "", 3},
+		{"pause: succeeding command", pauseScript, "exit 0", "\n", 0},
+		{"pause on error: failing command", pauseOnErrorScript, "exit 3", "\n", 3},
+		{"pause on error: failing command, stdin closed", pauseOnErrorScript, "exit 3", "", 3},
+		{"pause on error: succeeding command", pauseOnErrorScript, "exit 0", "\n", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// "$0" is the heroctl binary of the real script; here a script that ends as asked.
+			c := exec.Command("/bin/sh", "-c", tc.script, "/bin/sh", "-c", tc.cmd) // #nosec G204 -- test
+			c.Stdin = strings.NewReader(tc.stdin)
+			var out bytes.Buffer
+			c.Stdout, c.Stderr = &out, &out
+			err := c.Run()
+			got := 0
+			var ee *exec.ExitError
+			if errors.As(err, &ee) {
+				got = ee.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("exit status %d, want %d\n%s", got, tc.want, out.String())
+			}
+			if tc.script == pauseScript && !strings.Contains(out.String(), "press enter to return") {
+				t.Errorf("output %q", out.String())
+			}
+			if tc.script == pauseOnErrorScript && tc.want == 0 && strings.Contains(out.String(), "press enter") {
+				t.Errorf("a succeeding command must not pause: %q", out.String())
+			}
+		})
+	}
+}

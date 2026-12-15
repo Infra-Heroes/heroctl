@@ -166,7 +166,8 @@ and sends nothing, unless --yes is given.`,
 			app := args[0]
 			prompt := fmt.Sprintf("Delete app %q in project %q? This stops it and removes the app with all its deployments; it cannot be undone. Its volumes are kept and still billed (remove them with heroctl volumes destroy).", app, deleteProject)
 			noTerminal := fmt.Errorf("deleting app %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: heroctl deployments delete %s --project %s --yes", app, deleteProject, app, deleteProject)
-			ok, err := confirmDestructiveWith(cmd, yes, prompt, noTerminal)
+			retry := fmt.Sprintf("heroctl deployments delete %s --project %s --yes", app, deleteProject)
+			ok, err := confirmDestructiveWith(cmd, yes, prompt, noTerminal, retry)
 			if err != nil || !ok {
 				return err
 			}
@@ -182,7 +183,7 @@ and sends nothing, unless --yes is given.`,
 		},
 	}
 	del.Flags().StringVar(&deleteProject, "project", "", "Project name (required)")
-	del.Flags().BoolVar(&yes, "yes", false, "Do not ask for confirmation (for scripts)")
+	del.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation (for scripts)")
 	_ = del.MarkFlagRequired("project")
 	return del
 }

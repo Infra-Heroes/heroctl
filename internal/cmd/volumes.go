@@ -1,10 +1,8 @@
 package cmd
 
 import (
-	"bufio"
 	"fmt"
 	"os"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -118,18 +116,26 @@ func volumesListCmd(deps *Deps) *cobra.Command {
 }
 
 func volumesDestroyCmd(deps *Deps) *cobra.Command {
-	var (
-		projectName string
-		force       bool
-	)
+	var projectName string
+	var yes func() bool
 
 	cmd := &cobra.Command{
 		Use:   "destroy <name>",
 		Short: "Destroy a volume (permanently deletes the block device)",
-		Args:  cobra.ExactArgs(1),
+		Long: `Destroys a volume: its block device and everything on it. This cannot be undone.
+
+` + confirmHelp("the volume and its size"),
+		Example: `  heroctl volumes destroy data --project app
+  heroctl volumes destroy data --project app --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			name := args[0]
+			retry := fmt.Sprintf("heroctl volumes destroy %s --project %s --yes", name, projectName)
+			noTerminal := fmt.Errorf("destroying volume %q in project %q needs confirmation and there is no terminal to ask on; to destroy it, run: %s", name, projectName, retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 
 			project, err := resolveProject(ctx, deps, projectName)
 			if err != nil {
@@ -156,29 +162,23 @@ func volumesDestroyCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("volume %q is attached to a deployment — stop the deployment first", name)
 			}
 
-			if !force {
-				fmt.Printf("Are you sure you want to permanently destroy volume %q (%d GB)? [y/N] ", name, target.SizeGB)
-				scanner := bufio.NewScanner(os.Stdin)
-				scanner.Scan()
-				answer := strings.TrimSpace(strings.ToLower(scanner.Text()))
-				if answer != "y" && answer != "yes" {
-					fmt.Println("Aborted.")
-					return nil
-				}
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Are you sure you want to permanently destroy volume %q (%d GB)?", name, target.SizeGB), noTerminal, retry)
+			if err != nil || !ok {
+				return err
 			}
 
 			if err := deps.Client.DeleteVolume(ctx, project.ID, target.ID); err != nil {
 				return fmt.Errorf("destroy volume: %w", err)
 			}
 
-			fmt.Printf("Volume %q destroyed.\n", name)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q destroyed.\n", name)
 			return nil
 		},
 	}
 
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	cmd.Flags().BoolVar(&force, "force", false, "Skip confirmation prompt")
+	yes = yesFlag(cmd, true)
 
 	return cmd
 }

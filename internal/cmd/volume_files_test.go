@@ -117,16 +117,16 @@ func TestVolumesCpUploadDownloadAndRm(t *testing.T) {
 	}
 
 	// A folder needs -r; the volume itself cannot go.
-	if _, err := runVolumes(t, srv, "", "rm", "web:sub", "--project", "shop"); err == nil || !strings.Contains(err.Error(), "-r") {
+	if _, err := runVolumes(t, srv, "", "rm", "web:sub", "--project", "shop", "--yes"); err == nil || !strings.Contains(err.Error(), "-r") {
 		t.Fatalf("rm folder without -r: %v", err)
 	}
-	if out, err := runVolumes(t, srv, "", "rm", "web:sub", "-r", "--project", "shop"); err != nil || !strings.Contains(out, "Deleted") {
+	if out, err := runVolumes(t, srv, "", "rm", "web:sub", "-r", "--project", "shop", "--yes"); err != nil || !strings.Contains(out, "Deleted") {
 		t.Fatalf("rm -r: %v %s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(mount, "sub")); !os.IsNotExist(err) {
 		t.Error("folder still there")
 	}
-	if _, err := runVolumes(t, srv, "", "rm", "web:"+mount, "--project", "shop"); err == nil || !strings.Contains(err.Error(), "volume itself") {
+	if _, err := runVolumes(t, srv, "", "rm", "web:"+mount, "--project", "shop", "--yes"); err == nil || !strings.Contains(err.Error(), "volume itself") {
 		t.Fatalf("rm mount: %v", err)
 	}
 }
@@ -144,7 +144,7 @@ func TestVolumesASymlinkCannotLeadOut(t *testing.T) {
 	runScriptsLocally(t)
 	for _, args := range [][]string{
 		{"cp", "web:escape/secret", "-"},
-		{"rm", "web:escape/secret"},
+		{"rm", "web:escape/secret", "--yes"},
 		{"cp", "-", "web:escape/new"},
 	} {
 		if _, err := runVolumes(t, srv, "x", append(args, "--project", "shop")...); err == nil || !strings.Contains(err.Error(), "inside the volume") {
@@ -155,7 +155,7 @@ func TestVolumesASymlinkCannotLeadOut(t *testing.T) {
 		t.Error("the file outside changed")
 	}
 	// The link itself can be deleted; what it points to stays.
-	if _, err := runVolumes(t, srv, "", "rm", "web:escape", "--project", "shop"); err != nil {
+	if _, err := runVolumes(t, srv, "", "rm", "web:escape", "--project", "shop", "--yes"); err != nil {
 		t.Fatalf("rm link: %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(mount, "escape")); !os.IsNotExist(err) {

@@ -126,7 +126,8 @@ func previewDeleteCmd(deps *Deps) *cobra.Command {
 		Short: "Delete a preview deployment and the databases it created",
 		Long: `Deletes <app>-<preview> (the app name is read from hero.toml in this directory)
 and every managed database that was created for it, with its data. A preview that
-does not exist is not an error, so this is safe to run when a pull request is closed.`,
+does not exist is not an error, so this is safe to run when a pull request is closed.
+It does not ask for confirmation, because CI runs it when a pull request closes.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()

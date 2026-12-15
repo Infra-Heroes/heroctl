@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -83,15 +82,24 @@ func dbListCmd(deps *Deps) *cobra.Command {
 
 func dbDestroyCmd(deps *Deps) *cobra.Command {
 	var projectName string
-	var force bool
+	var yes func() bool
 	cmd := &cobra.Command{
 		Use:   "destroy <database>",
 		Short: "Delete a managed database with its data, volume and secrets",
 		Long: `Deletes the database deployment, its volume (all data) and its two secrets.
-This cannot be undone. <database> is the name shown by "heroctl db list".`,
+This cannot be undone. <database> is the name shown by "heroctl db list".
+
+` + confirmHelp("the database and its data"),
+		Example: `  heroctl db destroy app-db --project app
+  heroctl db destroy app-db --project app --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			retry := fmt.Sprintf("heroctl db destroy %s --project %s --yes", args[0], projectName)
+			noTerminal := fmt.Errorf("deleting database %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", args[0], projectName, retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 			project, err := resolveProject(ctx, deps, projectName)
 			if err != nil {
 				return err
@@ -110,25 +118,20 @@ This cannot be undone. <database> is the name shown by "heroctl db list".`,
 			if target == nil {
 				return fmt.Errorf("%q is not a managed database of project %q (see: heroctl db list --project %s)", args[0], projectName, projectName)
 			}
-			if !force {
-				fmt.Printf("Permanently delete database %q with all its data? [y/N] ", target.AppName)
-				sc := bufio.NewScanner(os.Stdin)
-				sc.Scan()
-				if a := strings.ToLower(strings.TrimSpace(sc.Text())); a != "y" && a != "yes" {
-					fmt.Println("Aborted.")
-					return nil
-				}
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Permanently delete database %q with all its data?", target.AppName), noTerminal, retry)
+			if err != nil || !ok {
+				return err
 			}
 			if err := destroyDatabase(ctx, deps, project.ID, *target); err != nil {
 				return err
 			}
-			fmt.Printf("Database %s deleted.\n", target.AppName)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Database %s deleted.\n", target.AppName)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
-	cmd.Flags().BoolVar(&force, "force", false, "Skip confirmation prompt")
+	yes = yesFlag(cmd, true)
 	return cmd
 }
 

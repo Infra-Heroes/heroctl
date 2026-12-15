@@ -410,8 +410,8 @@ Attach high-availability persistent storage volumes to your MicroVM.
    ```bash
    heroctl volumes snapshots create my-volume-name --project my-project      # a manual one; the deployment must be stopped
    heroctl volumes snapshots list my-volume-name --project my-project
-   heroctl volumes snapshots restore my-volume-name <snapshot> --project my-project   # deployment must be stopped
-   heroctl volumes snapshots delete my-volume-name <snapshot> --project my-project
+   heroctl volumes snapshots restore my-volume-name <snapshot> --project my-project   # deployment must be stopped; asks first; --yes to skip
+   heroctl volumes snapshots delete my-volume-name <snapshot> --project my-project    # asks first; --yes to skip
 
    # Automatic: every day at 03:00 UTC, keep the newest 10 (1-14)
    heroctl volumes snapshots schedule my-volume-name --project my-project --at 3 --keep 10
@@ -427,10 +427,14 @@ Attach high-availability persistent storage volumes to your MicroVM.
    heroctl volumes cp backup.sql web:/data/ --project my-project     # upload into a folder
    heroctl volumes cp web:/data/report.pdf . --project my-project    # download
    heroctl volumes cp web:/data/app.log - --project my-project | tail
-   heroctl volumes rm web:/data/cache -r --project my-project        # a folder with everything in it
+   heroctl volumes rm web:/data/cache -r --project my-project        # a folder with everything in it; asks first; --yes to skip
    ```
 
    Paths are absolute below a mount path, or relative to the app's only volume. Nothing outside the volume is reachable, not through `..` and not through a symlink. The platform has the same as a file browser on the deployment's Data tab.
+
+### Asking before something is deleted
+
+Commands that delete or hand over something ask first, on stderr, naming what goes: `deployments delete`, `projects delete`, `secrets delete`, `teams delete`, `tokens delete`, `tokens revoke-agent`, `notifications delete`, `members remove`, `members invitations revoke`, `members transfer-owner`, `volumes destroy`, `volumes rm`, `volumes snapshots delete` and `restore`, `db destroy`, `sandbox delete` and `reset`, `agents kill`, and `deployments rollback`. Anything but `y` or `yes` (including just Enter) aborts with exit status 0. Without a terminal (a script, CI, closed stdin) they refuse, send nothing, exit non-zero and print the command to run again with `--yes`, which skips the question. `--force` still works on the commands that had it. `projects delete` also refuses while the project has volumes (remove them with `heroctl volumes destroy`). `preview delete` never asks, because CI runs it when a pull request closes.
 
 ### 5. Secrets
 
@@ -443,7 +447,7 @@ heroctl secrets set DB_PASSWORD --project my-project
 # List secret keys (values are never exposed)
 heroctl secrets list --project my-project
 
-# Delete a secret
+# Delete a secret (asks first; --yes to skip)
 heroctl secrets delete DB_PASSWORD --project my-project
 ```
 Secrets are automatically injected as environment variables inside your MicroVM on boot using the `secret:KEY` syntax in your `hero.toml`.
@@ -491,7 +495,7 @@ On the next `heroctl deploy` the database is created, started and waited for, an
 
 ```bash
 heroctl db list --project my-project                 # the databases of a project
-heroctl db destroy my-app-db --project my-project    # deletes it with its data, volume and secrets
+heroctl db destroy my-app-db --project my-project    # deletes it with its data, volume and secrets; asks first; --yes to skip
 ```
 
 Good to know:
@@ -595,7 +599,7 @@ claude mcp add --transport http infraheroes https://mcp.infra-heroes.de/mcp \
 ```bash
 heroctl tokens create --name claude --agent claude-code --scope read --project my-project
 heroctl tokens list                         # AGENT column
-heroctl tokens revoke-agent claude-code     # every token of that agent stops at once
+heroctl tokens revoke-agent claude-code     # every token of that agent stops at once; asks first; --yes to skip
 ```
 
 - An agent token lives one day unless `--expires` says otherwise, 30 days at most, and never has scope `all`.

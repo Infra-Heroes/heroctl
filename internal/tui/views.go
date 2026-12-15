@@ -74,8 +74,8 @@ var (
 			{key: "c", label: "console", console: true},
 			{key: "s", label: "start", args: withProject("sandbox", "start", "{row}")},
 			{key: "x", label: "stop", args: withProject("sandbox", "stop", "{row}"), confirm: true},
-			{key: "w", label: "reset", args: withProject("sandbox", "reset", "{row}", "--yes"), confirm: true},
-			{key: "d", label: "delete", args: withProject("sandbox", "delete", "{row}", "--yes"), confirm: true}}},
+			{key: "w", label: "reset", args: withProject("sandbox", "reset", "{row}"), confirm: true},
+			{key: "d", label: "delete", args: withProject("sandbox", "delete", "{row}"), confirm: true}}},
 		{name: "Secrets", args: withProject("secrets", "list"), actions: []action{
 			{key: "n", label: "set", args: []string{"secrets", "set", "KEY", "--project", "{project}"}, edit: true},
 			{key: "d", label: "delete", args: withProject("secrets", "delete", "{row}"), confirm: true}}},

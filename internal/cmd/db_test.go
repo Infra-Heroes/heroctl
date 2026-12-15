@@ -99,6 +99,7 @@ func TestDBDestroy_RefusesWhatIsNotAManagedDatabase(t *testing.T) {
 }
 
 func TestDBDestroy_DecliningDeletesNothing(t *testing.T) {
+	setTTY(t, true)
 	s := &dbServer{}
 	srv := newDBServer(t, s)
 	defer srv.Close()

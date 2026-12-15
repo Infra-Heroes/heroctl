@@ -14,7 +14,7 @@ func TestNotifications(t *testing.T) {
 		{"list"},
 		{"add", "new", "--kind", "webhook", "--url", "https://example.com/h"},
 		{"test", "ops"},
-		{"delete", "ops"},
+		{"delete", "ops", "--yes"},
 	} {
 		if err := execCmd(t, notificationsCmd(deps), args...); err != nil {
 			t.Fatalf("%v: %v", args, err)

@@ -175,9 +175,10 @@ func sandboxLifecycleCmd(deps *Deps, verb string) *cobra.Command {
 }
 
 // confirmDestructive asks for confirmation unless yes is set. It needs a terminal to ask
-// on and refuses without one. It reports whether to go ahead.
-func confirmDestructive(cmd *cobra.Command, yes bool, verb, prompt string) (bool, error) {
-	return confirmDestructiveWith(cmd, yes, prompt, fmt.Errorf("%s needs confirmation and there is no terminal to ask on; run again with --yes", verb))
+// on and refuses without one. It reports whether to go ahead. retry is the full command
+// with --yes, which the refusal names in JSON mode.
+func confirmDestructive(cmd *cobra.Command, yes bool, verb, prompt, retry string) (bool, error) {
+	return confirmDestructiveWith(cmd, yes, prompt, fmt.Errorf("%s needs confirmation and there is no terminal to ask on; run again with --yes", verb), retry)
 }
 
 // confirmDestructiveWith is confirmDestructive with the error for the no-terminal case
@@ -186,8 +187,8 @@ func confirmDestructive(cmd *cobra.Command, yes bool, verb, prompt string) (bool
 // The prompt and "Aborted." go to stderr, so that stdout stays free for a result.
 // With --json nothing is ever asked, not even on a terminal: without yes the action is
 // refused before any change is sent.
-func confirmDestructiveWith(cmd *cobra.Command, yes bool, prompt string, noTerminal error) (bool, error) {
-	if err := confirmRefusal(cmd, yes, noTerminal); err != nil {
+func confirmDestructiveWith(cmd *cobra.Command, yes bool, prompt string, noTerminal error, retry string) (bool, error) {
+	if err := confirmRefusal(cmd, yes, noTerminal, retry); err != nil {
 		return false, err
 	}
 	if yes {
@@ -202,13 +203,14 @@ func confirmDestructiveWith(cmd *cobra.Command, yes bool, prompt string, noTermi
 
 // confirmRefusal is the error that stops an action that needs confirmation when
 // nobody can be asked: no yes, and either --json or no terminal on stdin. It is nil
-// when yes is set or a person can be asked.
-func confirmRefusal(cmd *cobra.Command, yes bool, noTerminal error) error {
+// when yes is set or a person can be asked. With --json the error names only retry,
+// the command with --yes; without a terminal it is noTerminal, unchanged.
+func confirmRefusal(cmd *cobra.Command, yes bool, noTerminal error, retry string) error {
 	switch {
 	case yes:
 		return nil
 	case jsonMode(cmd):
-		return fmt.Errorf("with --json nothing is asked, so --yes is required: %w", noTerminal)
+		return fmt.Errorf("with --json nothing is asked, so --yes is required; to go ahead, run: %s --json", retry)
 	case !stdinIsTerminal():
 		return noTerminal
 	}
@@ -223,7 +225,8 @@ func sandboxDeleteCmd(deps *Deps) *cobra.Command {
 		Short: "Delete a sandbox and everything on its disk",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ok, err := confirmDestructive(cmd, yes, "delete", fmt.Sprintf("Delete sandbox %q and everything on its disk? This cannot be undone.", args[0]))
+			ok, err := confirmDestructive(cmd, yes, "delete", fmt.Sprintf("Delete sandbox %q and everything on its disk? This cannot be undone.", args[0]),
+				fmt.Sprintf("heroctl sandbox delete %s --project %s --yes", args[0], project))
 			if err != nil || !ok {
 				return err
 			}
@@ -239,7 +242,7 @@ func sandboxDeleteCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	projectFlag(c, &project)
-	c.Flags().BoolVar(&yes, "yes", false, "Do not ask for confirmation")
+	c.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation")
 	return c
 }
 
@@ -253,7 +256,8 @@ func sandboxResetCmd(deps *Deps) *cobra.Command {
 you changed on the filesystem is lost. Only a stopped sandbox can be reset: stop it first.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ok, err := confirmDestructive(cmd, yes, "reset", fmt.Sprintf("Reset sandbox %q? Everything on its disk is replaced by a fresh base image.", args[0]))
+			ok, err := confirmDestructive(cmd, yes, "reset", fmt.Sprintf("Reset sandbox %q? Everything on its disk is replaced by a fresh base image.", args[0]),
+				fmt.Sprintf("heroctl sandbox reset %s --project %s --yes", args[0], project))
 			if err != nil || !ok {
 				return err
 			}
@@ -269,7 +273,7 @@ you changed on the filesystem is lost. Only a stopped sandbox can be reset: stop
 		},
 	}
 	projectFlag(c, &project)
-	c.Flags().BoolVar(&yes, "yes", false, "Do not ask for confirmation")
+	c.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation")
 	return c
 }
 

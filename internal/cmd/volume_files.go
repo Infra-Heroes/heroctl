@@ -368,6 +368,7 @@ func volumesRmCmd(deps *Deps) *cobra.Command {
 	var (
 		project   string
 		recursive bool
+		yes       func() bool
 	)
 	c := &cobra.Command{
 		Use:   "rm <app>:<path> --project <project> [-r]",
@@ -375,16 +376,31 @@ func volumesRmCmd(deps *Deps) *cobra.Command {
 		Long: `Delete a file on a volume the app has mounted, or with -r a folder and everything in
 it. Only a snapshot brings it back.
 
+` + confirmHelp("the file or folder") + `
+
 ` + execHelpNote,
-		Example: "  heroctl volumes rm web:/data/old.log --project shop\n  heroctl volumes rm web:/data/cache -r --project shop",
+		Example: "  heroctl volumes rm web:/data/old.log --project shop\n  heroctl volumes rm web:/data/cache -r --project shop --yes",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app, p, ok := splitRemote(args[0])
 			if !ok || p == "" {
 				return errors.New("name it as <app>:<path>, for example web:/data/old.log")
 			}
+			retry := fmt.Sprintf("heroctl volumes rm %s --project %s --yes", args[0], project)
+			prompt := fmt.Sprintf("Delete file %q on app %q in project %q? Only a snapshot brings it back.", p, app, project)
+			if recursive {
+				retry += " -r"
+				prompt = fmt.Sprintf("Delete folder %q and everything in it on app %q in project %q? Only a snapshot brings it back.", p, app, project)
+			}
+			noTerminal := fmt.Errorf("deleting %q on app %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", p, app, project, retry)
+			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
+				return err
+			}
 			t, err := resolveTarget(cmd.Context(), deps, project, app, p)
 			if err != nil {
+				return err
+			}
+			if ok, err := confirmDestructiveWith(cmd, yes(), prompt, noTerminal, retry); err != nil || !ok {
 				return err
 			}
 			flag := ""
@@ -410,5 +426,6 @@ it. Only a snapshot brings it back.
 	c.Flags().StringVar(&project, "project", "", "Project name (required)")
 	c.Flags().BoolVarP(&recursive, "recursive", "r", false, "Delete a folder with everything in it")
 	_ = c.MarkFlagRequired("project")
+	yes = yesFlag(c, false)
 	return c
 }
