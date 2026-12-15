@@ -566,7 +566,7 @@ rules = ["api.openai.com:443", "pypi.org:443", "10.0.0.0/8"]
 
 ### 10. AI agents (MCP server)
 
-Prefer the plain CLI for an agent that has a terminal? See [Deploy, check and roll back from the CLI](docs/quickstart.md) (`--json` output on `deploy` and `deployments list`, `get`, `wait`, `revisions` and `rollback`).
+Prefer the plain CLI for an agent that has a terminal? See [Deploy, check and roll back from the CLI](docs/quickstart.md) (every command takes `--json`, except the interactive ones that `heroctl --help` lists).
 
 `heroctl mcp` runs a Model Context Protocol server on stdio. An MCP client such as Claude Code, Claude Desktop or Cursor starts it and gets tools for projects, deployments, status, logs, events, metrics and revisions.
 

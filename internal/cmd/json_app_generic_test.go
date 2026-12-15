@@ -76,11 +76,6 @@ func TestAppJSON_EveryConvertedCommandHasACaseIsMarkedAndDocumentsItsFields(t *t
 			t.Errorf("%s does not declare --json", p)
 		}
 		mustContain(t, p+" help", cmd.Long, "With --json it prints", jsonFailureHelp)
-		for _, c := range jsonPending {
-			if c == p {
-				t.Errorf("%s is still on the pending list", p)
-			}
-		}
 	}
 	if len(convertedPaths) != 52 {
 		t.Errorf("%d commands, the scope is 52", len(convertedPaths))

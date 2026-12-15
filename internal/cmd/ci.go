@@ -147,6 +147,20 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 			if err := os.MkdirAll(filepath.Join(".github", "workflows"), 0o750); err != nil {
 				return err
 			}
+			progress := progressOut(cmd)
+			result := ciGitHubJSON{Project: project, Branch: branch, Image: strOrNil(image), Preview: preview, Files: []string{}}
+			// A failure after the first file or the token leaves something behind: the result
+			// then says what, with the error.
+			fail := func(err error) error {
+				if jsonMode(cmd) && (len(result.Files) > 0 || result.TokenID != nil) {
+					msg := err.Error()
+					result.Error = &msg
+					if werr := writeJSON(cmd, result); werr != nil {
+						return werr
+					}
+				}
+				return err
+			}
 			for _, name := range []string{"deploy.yml", "preview.yml"} {
 				path := filepath.Join(".github", "workflows", name)
 				content, ok := files[path]
@@ -154,9 +168,10 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 					continue
 				}
 				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-					return err
+					return fail(err)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Wrote %s\n", path)
+				result.Files = append(result.Files, filepath.ToSlash(path))
+				_, _ = fmt.Fprintf(progress, "Wrote %s\n", path)
 			}
 
 			if setSecret {
@@ -169,22 +184,28 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 				}
 				pat, err := deps.Client.CreatePAT(ctx, name, "deploy", opts)
 				if err != nil {
-					return fmt.Errorf("create token: %w", err)
+					return fail(fmt.Errorf("create token: %w", err))
 				}
+				result.TokenID, result.TokenName, result.TokenProjectID = &pat.ID, &pat.Name, emptyToNil(pat.ProjectID)
 				if err := setGitHubSecret(ctx, "HERO_TOKEN", pat.Token); err != nil {
-					return fmt.Errorf("the files are written, but the secret was not set: %w\n"+
+					return fail(fmt.Errorf("the files are written, but the secret was not set: %w\n"+
 						"The token %q (%s) was created; set it yourself or delete it with: heroctl tokens delete %s",
-						err, pat.Name, pat.ID, pat.ID)
+						err, pat.Name, pat.ID, pat.ID))
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created the deploy token %q for project %s and set the repository secret HERO_TOKEN.\n", pat.Name, project)
+				secretName := "HERO_TOKEN"
+				result.SecretSet, result.SecretName = true, &secretName
+				_, _ = fmt.Fprintf(progress, "Created the deploy token %q for project %s and set the repository secret HERO_TOKEN.\n", pat.Name, project)
 			} else {
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "\nNext: give the workflow a deploy token as the repository secret HERO_TOKEN:")
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  heroctl tokens create --name github --scope deploy --project %s\n", project)
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "  gh secret set HERO_TOKEN        (or: repository Settings, Secrets and variables, Actions)")
+				_, _ = fmt.Fprintln(progress, "\nNext: give the workflow a deploy token as the repository secret HERO_TOKEN:")
+				_, _ = fmt.Fprintf(progress, "  heroctl tokens create --name github --scope deploy --project %s\n", project)
+				_, _ = fmt.Fprintln(progress, "  gh secret set HERO_TOKEN        (or: repository Settings, Secrets and variables, Actions)")
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Commit and push: the workflow deploys to project %s on every push to %s.\n", project, branch)
+			_, _ = fmt.Fprintf(progress, "Commit and push: the workflow deploys to project %s on every push to %s.\n", project, branch)
 			if preview {
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Pull requests get a preview; a preview with [[databases]] needs a token with scope all to be cleaned up completely.")
+				_, _ = fmt.Fprintln(progress, "Pull requests get a preview; a preview with [[databases]] needs a token with scope all to be cleaned up completely.")
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, result)
 			}
 			return nil
 		},
@@ -197,7 +218,10 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 	cmd.Flags().BoolVar(&preview, "preview", false, "Also write the workflow that previews pull requests")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing workflow files")
 	cmd.Flags().BoolVar(&setSecret, "set-secret", false, "Create a deploy token and set it as the repository secret HERO_TOKEN with gh")
-	return cmd
+	return withJSON(cmd, "one object: project, branch, image (null: it builds), preview, files (the workflow files written), secret_set,\n"+
+		"secret_name (\"HERO_TOKEN\" once it is set), token_id, token_name and token_project_id (null: the token reaches the whole org) of the\n"+
+		"deploy token made by --set-secret. The token itself is never printed; it only goes to GitHub. If the command fails after it wrote\n"+
+		"files or made the token, they are in the result, with an error.")
 }
 
 func mustAbs(p string) string {

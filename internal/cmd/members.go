@@ -26,7 +26,7 @@ func membersCmd(deps *Deps) *cobra.Command {
 }
 
 func membersListCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List org members",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -34,18 +34,28 @@ func membersListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				items := make([]orgMemberJSON, 0, len(members))
+				for _, m := range members {
+					items = append(items, orgMemberJSON{PrincipalID: m.PrincipalID, PrincipalType: m.PrincipalType, Email: strOrNil(m.Email),
+						Role: m.Role, CreatedAt: strOrNil(m.CreatedAt)})
+				}
+				return writeJSON(cmd, items)
+			}
+			out := cmd.OutOrStdout()
 			if len(members) == 0 {
-				fmt.Println("No members.")
+				_, _ = fmt.Fprintln(out, "No members.")
 				return nil
 			}
-			fmt.Printf("%-42s  %-30s  %-8s\n", "PRINCIPAL ID", "EMAIL", "ROLE")
-			fmt.Println(strings.Repeat("-", 86))
+			_, _ = fmt.Fprintf(out, "%-42s  %-30s  %-8s\n", "PRINCIPAL ID", "EMAIL", "ROLE")
+			_, _ = fmt.Fprintln(out, strings.Repeat("-", 86))
 			for _, m := range members {
-				fmt.Printf("%-42s  %-30s  %-8s\n", m.PrincipalID, m.Email, m.Role)
+				_, _ = fmt.Fprintf(out, "%-42s  %-30s  %-8s\n", m.PrincipalID, m.Email, m.Role)
 			}
 			return nil
 		},
 	}
+	return withJSON(cmd, "an array, one object per member: principal_id, principal_type, email, role, created_at.")
 }
 
 func membersInviteCmd(deps *Deps) *cobra.Command {
@@ -83,18 +93,24 @@ func membersInviteCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Invitation created.\n")
-			fmt.Printf("  Token:      %s\n", inv.Token)
-			fmt.Printf("  Email:      %s\n", inv.Email)
-			fmt.Printf("  Role:       %s\n", inv.OrgRole)
-			fmt.Printf("  Expires at: %s\n", inv.ExpiresAt)
-			fmt.Print(invitationNextSteps(inv))
+			if jsonMode(cmd) {
+				return writeJSON(cmd, invitationCreatedJSON{InvitationID: inv.ID, Token: inv.Token, Email: inv.Email, OrgRole: inv.OrgRole,
+					ExpiresAt: strOrNil(inv.ExpiresAt), EmailSent: inv.EmailSent})
+			}
+			out := cmd.OutOrStdout()
+			_, _ = fmt.Fprintf(out, "Invitation created.\n")
+			_, _ = fmt.Fprintf(out, "  Token:      %s\n", inv.Token)
+			_, _ = fmt.Fprintf(out, "  Email:      %s\n", inv.Email)
+			_, _ = fmt.Fprintf(out, "  Role:       %s\n", inv.OrgRole)
+			_, _ = fmt.Fprintf(out, "  Expires at: %s\n", inv.ExpiresAt)
+			_, _ = fmt.Fprint(out, invitationNextSteps(inv))
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&role, "role", "member", "Org role to assign: 'admin' or 'member'")
 	cmd.Flags().StringArrayVar(&projectFlags, "project", nil, "Project access as <project-id>:<editor|viewer> (repeatable)")
-	return cmd
+	return withJSON(cmd, "one object: invitation_id, token (the secret the invited person accepts with; shown only now), email, org_role,\n"+
+		"expires_at and email_sent (false: nobody was mailed, pass the token on yourself).")
 }
 
 func membersRemoveCmd(deps *Deps) *cobra.Command {
@@ -118,16 +134,19 @@ func membersRemoveCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.RemoveOrgMember(cmd.Context(), args[0]); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, memberRemovedJSON{PrincipalID: args[0], Removed: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Member %s removed.\n", args[0])
 			return nil
 		},
 	}
 	yes = yesFlag(cmd, false)
-	return cmd
+	return withJSON(cmd, "one object: principal_id, removed (true). Without --yes it refuses, before anything is sent.")
 }
 
 func membersSetRoleCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "set-role <principalID> <admin|member>",
 		Short: "Change an org member's role",
 		Args:  cobra.ExactArgs(2),
@@ -138,10 +157,14 @@ func membersSetRoleCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.UpdateMemberRole(cmd.Context(), args[0], args[1]); err != nil {
 				return err
 			}
-			fmt.Printf("Member %s role set to %s.\n", args[0], args[1])
+			if jsonMode(cmd) {
+				return writeJSON(cmd, memberRoleJSON{PrincipalID: args[0], Role: args[1]})
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Member %s role set to %s.\n", args[0], args[1])
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: principal_id, role (the new role).")
 }
 
 func membersInvitationsCmd(deps *Deps) *cobra.Command {
@@ -154,7 +177,7 @@ func membersInvitationsCmd(deps *Deps) *cobra.Command {
 }
 
 func membersInvitationsListCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List pending invitations",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -162,18 +185,29 @@ func membersInvitationsListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				items := make([]invitationJSON, 0, len(invs))
+				for _, inv := range invs {
+					items = append(items, invitationJSON{InvitationID: inv.ID, Email: inv.Email, OrgRole: inv.OrgRole, InvitedBy: strOrNil(inv.InvitedBy),
+						ExpiresAt: strOrNil(inv.ExpiresAt), CreatedAt: strOrNil(inv.CreatedAt)})
+				}
+				return writeJSON(cmd, items)
+			}
+			out := cmd.OutOrStdout()
 			if len(invs) == 0 {
-				fmt.Println("No pending invitations.")
+				_, _ = fmt.Fprintln(out, "No pending invitations.")
 				return nil
 			}
-			fmt.Printf("%-36s  %-30s  %-8s  %s\n", "ID", "EMAIL", "ROLE", "EXPIRES")
-			fmt.Println(strings.Repeat("-", 70))
+			_, _ = fmt.Fprintf(out, "%-36s  %-30s  %-8s  %s\n", "ID", "EMAIL", "ROLE", "EXPIRES")
+			_, _ = fmt.Fprintln(out, strings.Repeat("-", 70))
 			for _, inv := range invs {
-				fmt.Printf("%-36s  %-30s  %-8s  %s\n", inv.ID, inv.Email, inv.OrgRole, inv.ExpiresAt)
+				_, _ = fmt.Fprintf(out, "%-36s  %-30s  %-8s  %s\n", inv.ID, inv.Email, inv.OrgRole, inv.ExpiresAt)
 			}
 			return nil
 		},
 	}
+	return withJSON(cmd, "an array, one object per pending invitation: invitation_id, email, org_role, invited_by, expires_at, created_at.\n"+
+		"The invitation tokens are not in it.")
 }
 
 func membersInvitationsRevokeCmd(deps *Deps) *cobra.Command {
@@ -198,29 +232,37 @@ func membersInvitationsRevokeCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.RevokeInvitation(cmd.Context(), id); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, invitationRevokedJSON{InvitationID: id, Revoked: true})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Invitation %s revoked.\n", id)
 			return nil
 		},
 	}
 	yes = yesFlag(cmd, false)
-	return cmd
+	return withJSON(cmd, "one object: invitation_id, revoked (true). Without --yes it refuses, before anything is sent.")
 }
 
 // acceptInviteCmd is a top-level command for accepting an invitation token.
 // Requires a logged-in session.
 func acceptInviteCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "accept-invite <token>",
 		Short: "Accept an org membership invitation",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := deps.Client.AcceptInvitation(cmd.Context(), args[0]); err != nil {
+			accepted, err := deps.Client.AcceptInvitation(cmd.Context(), args[0])
+			if err != nil {
 				return err
 			}
-			fmt.Println("Invitation accepted. You are now a member of the org.")
+			if jsonMode(cmd) {
+				return writeJSON(cmd, invitationAcceptedJSON{OrgID: accepted.OrgID, OrgRole: accepted.OrgRole, Email: accepted.Email})
+			}
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Invitation accepted. You are now a member of the org.")
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object: org_id (the org you joined), org_role, email (the invited address). The token is not repeated.")
 }
 
 // invitationNextSteps says what happens next: the invitation was mailed, or the token has to
@@ -275,10 +317,14 @@ func membersTransferOwnerCmd(deps *Deps) *cobra.Command {
 			if err := deps.Client.TransferOwnership(cmd.Context(), m.PrincipalID); err != nil {
 				return err
 			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, ownerTransferredJSON{PrincipalID: m.PrincipalID, Email: m.Email, Role: "owner"})
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s now owns the organisation; you are an admin.\n", m.Email)
 			return nil
 		},
 	}
 	yes = yesFlag(cmd, false)
-	return cmd
+	return withJSON(cmd, "one object: principal_id, email, role (\"owner\": the new owner; you are an admin now). Without --yes it refuses,\n"+
+		"before anything is sent.")
 }

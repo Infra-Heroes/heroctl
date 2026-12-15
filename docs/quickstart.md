@@ -21,8 +21,9 @@ You need: `heroctl login` done (unattended: a token in `HERO_TOKEN`), the projec
 - **Nothing is asked.** A command that needs confirmation needs `--yes` (a `hero.toml`
   with volumes does, for `deploy`; `rollback` always does).
 - Field names are snake_case, IDs are full IDs, and what is not known is `null`.
-- For now only `deploy`, `deployments list`, `get`, `wait`, `revisions` and `rollback`
-  take `--json`; any other command refuses it with an error.
+- Every command takes `--json` except the interactive ones that `heroctl --help` lists
+  (the TUI, `login`, `signup`, `console`, `exec`, `logs`, `mcp`); those refuse it with an
+  error.
 
 ## 1. Deploy, read the ID and the URL
 

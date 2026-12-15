@@ -18,7 +18,7 @@ import (
 // need a second request path through it. Not worth it for a command whose
 // audience already has an account — the public rates are on the website.
 func pricingCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "pricing",
 		Short: "Show the platform rates and top-up limits",
 		Long: `Show what the platform charges, in euros.
@@ -32,6 +32,10 @@ replica; volume storage is billed while the volume exists, attached or not.`,
 			p, err := deps.Client.GetPricing(cmd.Context())
 			if err != nil {
 				return fmt.Errorf("get pricing: %w", err)
+			}
+			if jsonMode(cmd) {
+				return writeJSON(cmd, pricingJSON{VCPUHourMicroEUR: p.VCPUHourMicroEUR, GBRAMHourMicroEUR: p.GBRAMHourMicroEUR,
+					GBDiskHourMicroEUR: p.GBDiskHourMicroEUR, MinTopUpMicroEUR: p.MinTopUpMicroEUR, MaxTopUpMicroEUR: p.MaxTopUpMicroEUR})
 			}
 
 			w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -49,4 +53,6 @@ replica; volume storage is billed while the volume exists, attached or not.`,
 			return nil
 		},
 	}
+	return withJSON(cmd, "one object, in micro-euro (1 EUR = 1000000): vcpu_hour_micro_eur (per replica), gb_ram_hour_micro_eur\n"+
+		"(per replica), gb_disk_hour_micro_eur, min_topup_micro_eur and max_topup_micro_eur.")
 }
