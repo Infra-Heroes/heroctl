@@ -19,6 +19,13 @@ var sectionTypes = map[string]reflect.Type{
 	"network":   reflect.TypeOf(NetworkConfig{}),
 }
 
+// removedKeys are keys heroctl once read and the platform dropped. A file that
+// still has one deployed fine before, so it is a warning, not an error: the key
+// is ignored. The value says what to do instead.
+var removedKeys = map[string]string{
+	"deploy.public": "every web app is public now; set private = true for an app without a public address",
+}
+
 // tomlKeys lists the keys a struct reads, from its toml tags.
 func tomlKeys(t reflect.Type) []string {
 	var keys []string
@@ -72,6 +79,10 @@ func (c *checker) checkUnknownKeys(doc map[string]any) {
 func (c *checker) checkSectionKeys(path, section string, typ reflect.Type, m map[string]any) {
 	known := tomlKeys(typ)
 	for _, k := range sortedKeys(m) {
+		if hint, removed := removedKeys[section+"."+k]; removed {
+			c.warnf("%s.%s is no longer supported and is ignored: %s", path, k, hint)
+			continue
+		}
 		if !contains(known, k) {
 			c.unknownKey(path+"."+k, section, k, known)
 		}

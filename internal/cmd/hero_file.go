@@ -14,10 +14,14 @@ import (
 // values (internal/toml), then what the command line adds to it: the app name's
 // length, environment and label keys, and the [network] rules. file is the name
 // the messages use. The returned rules are the checked [network] rules.
-func checkHeroFile(file string, r io.Reader) (*toml.HeroConfig, []client.EgressRule, error) {
+// Warnings, which do not fail the check, go to w.
+func checkHeroFile(w io.Writer, file string, r io.Reader) (*toml.HeroConfig, []client.EgressRule, error) {
 	cfg, err := toml.ParseNamed(file, r)
 	if err != nil {
 		return nil, nil, err
+	}
+	for _, warning := range cfg.Warnings {
+		_, _ = fmt.Fprintf(w, "Warning: %s\n", warning)
 	}
 	var errs []error
 	if err := validateAppName(cfg.App.Name); err != nil {

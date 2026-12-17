@@ -169,3 +169,20 @@ func TestDeployRejectsABadEnvKeyBeforeBuildOrRequest(t *testing.T) {
 		t.Errorf("%d requests reached the server", requests.Load())
 	}
 }
+
+func TestValidateWarnsAboutARemovedKeyAndPasses(t *testing.T) {
+	path := writeHeroToml(t, t.TempDir(), "[app]\nname = \"web\"\n\n[deploy]\nhealth_path = \"/\"\npublic = true\n")
+	cmd := validateCmd()
+	var out, errOut strings.Builder
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	if err := execCmd(t, cmd, path); err != nil {
+		t.Fatalf("validate failed on a removed key: %v", err)
+	}
+	if !strings.Contains(errOut.String(), "Warning: "+path+": deploy.public is no longer supported and is ignored") {
+		t.Errorf("stderr lacks the warning:\n%s", errOut.String())
+	}
+	if !strings.Contains(out.String(), "is valid") {
+		t.Errorf("stdout = %q, want the file reported valid", out.String())
+	}
+}

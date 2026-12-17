@@ -140,7 +140,7 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 	if err != nil {
 		return nil, nil, fmt.Errorf("hero.toml not found in current directory: %w", err)
 	}
-	heroCfg, netRules, err := checkHeroFile("hero.toml", f)
+	heroCfg, netRules, err := checkHeroFile(w, "hero.toml", f)
 	_ = f.Close()
 	if err != nil {
 		return nil, nil, err

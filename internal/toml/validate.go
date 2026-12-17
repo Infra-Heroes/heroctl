@@ -25,8 +25,9 @@ var (
 // checker collects the problems of one file, each message starting with the file's
 // name, so that one run shows everything that is wrong.
 type checker struct {
-	file string
-	errs []error
+	file  string
+	errs  []error
+	warns []string
 }
 
 func (c *checker) errf(format string, args ...any) {
@@ -35,14 +36,18 @@ func (c *checker) errf(format string, args ...any) {
 
 func (c *checker) err() error { return errors.Join(c.errs...) }
 
+func (c *checker) warnf(format string, args ...any) {
+	c.warns = append(c.warns, fmt.Sprintf("%s: %s", c.file, fmt.Sprintf(format, args...)))
+}
+
 // Parse reads and validates a hero.toml from r. Problems are reported under the
 // name "hero.toml"; use ParseNamed when the file has another name.
 func Parse(r io.Reader) (*HeroConfig, error) { return ParseNamed(DefaultFile, r) }
 
 // ParseNamed reads and validates the hero.toml in r, which was read from file.
-// Unknown keys and invalid values are errors, never warnings, and every problem is
-// reported, one per line, each naming file and the exact key. Unset values get
-// their defaults.
+// Unknown keys and invalid values are errors, and every problem is reported, one
+// per line, each naming file and the exact key. Keys the platform dropped (see
+// removedKeys) are warnings in cfg.Warnings. Unset values get their defaults.
 func ParseNamed(file string, r io.Reader) (*HeroConfig, error) {
 	raw, err := io.ReadAll(r)
 	if err != nil {
@@ -61,6 +66,7 @@ func ParseNamed(file string, r io.Reader) (*HeroConfig, error) {
 	if err := c.err(); err != nil {
 		return nil, err
 	}
+	cfg.Warnings = c.warns
 	return &cfg, nil
 }
 
