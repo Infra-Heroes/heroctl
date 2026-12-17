@@ -8,6 +8,9 @@ import (
 
 // HeroConfig is the parsed representation of a hero.toml file.
 type HeroConfig struct {
+	// Warnings are problems that do not stop a deploy, such as a removed key.
+	Warnings []string `toml:"-"`
+
 	App     AppConfig         `toml:"app"`
 	Deploy  DeployConfig      `toml:"deploy"`
 	Env     map[string]string `toml:"env"`

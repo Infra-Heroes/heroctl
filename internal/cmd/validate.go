@@ -61,7 +61,7 @@ and stops before it builds, pushes or submits anything when one fails.
 				return fmt.Errorf("%s: read: %w", fileName, err)
 			}
 
-			_, _, checkErr := checkHeroFile(fileName, bytes.NewReader(raw))
+			_, _, checkErr := checkHeroFile(cmd.ErrOrStderr(), fileName, bytes.NewReader(raw))
 			if jsonMode(cmd) {
 				// The file was read: its problems are the result, and the command still fails.
 				if werr := writeJSON(cmd, newValidateJSON(fileName, raw, checkErr)); werr != nil {

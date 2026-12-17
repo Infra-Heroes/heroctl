@@ -207,3 +207,35 @@ func TestEditDistance(t *testing.T) {
 		}
 	}
 }
+
+func TestParseNamed_RemovedKeyIsAWarning(t *testing.T) {
+	cfg, err := ParseNamed("x.toml", strings.NewReader(deployBody("health_path = \"/\"\npublic = true\n")))
+	if err != nil {
+		t.Fatalf("a removed key failed the file: %v", err)
+	}
+	if len(cfg.Warnings) != 1 {
+		t.Fatalf("warnings = %q, want one", cfg.Warnings)
+	}
+	for _, want := range []string{"x.toml: deploy.public is no longer supported and is ignored", "private = true"} {
+		if !strings.Contains(cfg.Warnings[0], want) {
+			t.Errorf("warning %q lacks %q", cfg.Warnings[0], want)
+		}
+	}
+}
+
+func TestParseNamed_NoWarningsForAValidFile(t *testing.T) {
+	cfg, err := ParseNamed("x.toml", strings.NewReader(deployBody("health_path = \"/\"\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Warnings) != 0 {
+		t.Errorf("warnings = %q, want none", cfg.Warnings)
+	}
+}
+
+func TestParseNamed_RemovedKeyDoesNotHideErrors(t *testing.T) {
+	_, err := ParseNamed("x.toml", strings.NewReader(deployBody("health_path = \"/\"\npublic = true\nmemroy_mb = 1\n")))
+	if err == nil || !strings.Contains(err.Error(), "unknown key deploy.memroy_mb") {
+		t.Fatalf("err = %v, want the misspelled key", err)
+	}
+}
