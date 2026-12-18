@@ -34,10 +34,11 @@ first.
   --from 2026-12-01 --to 2026-12-07    whole days, the last one included; at most 93
   --by                                 project, deployment (the app), usage_type, resource,
                                        line_type, agent or label:KEY; several separated
-                                       by commas
+                                       by commas. Storage belongs to a project and has no app.
   --granularity                        month, day or hour: one line per group and period
 
---csv prints the report as CSV. --pdf writes the monthly report as a PDF, the one that
+--csv prints the report as CSV, with one line per deployment of an app instead of one
+per app. --pdf writes the monthly report as a PDF, the one that
 is mailed; it needs --month and takes no other choice but --short.`,
 		Example: "  heroctl billing usage\n  heroctl billing usage --month 2026-11 --by usage_type\n" +
 			"  heroctl billing usage --from 2026-12-01 --to 2026-12-07 --granularity day\n" +
@@ -65,6 +66,7 @@ is mailed; it needs --month and takes no other choice but --short.`,
 			if err != nil {
 				return fmt.Errorf("get usage: %w", err)
 			}
+			r.Rows = mergeUsage(r.Rows)
 			if jsonMode(cmd) {
 				return writeJSON(cmd, newUsageJSON(r))
 			}
@@ -140,6 +142,37 @@ func (o usageOptions) writePDF(cmd *cobra.Command, deps *Deps) error {
 	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Wrote %s\n", o.pdf)
 	return nil
+}
+
+// mergeUsage adds up the rows that differ only in what is not shown: the API groups an
+// app by deployment, and every new version is a deployment of its own.
+func mergeUsage(rows []client.UsageRow) []client.UsageRow {
+	out := make([]client.UsageRow, 0, len(rows))
+	at := map[string]int{}
+	for _, r := range rows {
+		agent := "-"
+		if r.Agent != nil {
+			agent = "=" + *r.Agent
+		}
+		// fmt prints a map in the order of its keys.
+		key := fmt.Sprintf("%q %q %q %q %q %q %q %q %q", r.PeriodStart, r.ProjectName, r.AppName, r.UsageType, r.ResourceKind,
+			r.ResourceID, r.LineType, agent, r.Labels)
+		i, seen := at[key]
+		if !seen {
+			at[key] = len(out)
+			out = append(out, r)
+			continue
+		}
+		m := &out[i]
+		m.CostMicroEUR += r.CostMicroEUR
+		if m.UsageAmount == nil || r.UsageAmount == nil || m.Unit != r.Unit {
+			m.UsageAmount, m.Unit = nil, ""
+			continue
+		}
+		sum := *m.UsageAmount + *r.UsageAmount
+		m.UsageAmount = &sum
+	}
+	return out
 }
 
 // usageColumns are the table columns of the groups, by the API's name of the group.

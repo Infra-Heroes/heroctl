@@ -179,7 +179,7 @@ func changeAutoTopup(cmd *cobra.Command, deps *Deps, change func(*client.AutoTop
 	s := client.AutoTopupSettings{Enabled: cur.Enabled, AmountEUR: cur.AmountEUR, ThresholdEUR: cur.ThresholdEUR, Schedule: cur.Schedule}
 	change(&s)
 	if s.Enabled && !cur.HasMandate {
-		return errors.New("the first payment is not completed yet, so there is no payment method; finish its checkout or open a new one: heroctl balance auto-topup setup <amount>")
+		return errors.New("there is no payment method: the first payment is not completed, or the method was removed; open a new checkout with: heroctl balance auto-topup setup <amount>")
 	}
 	if s.Enabled && s.ThresholdEUR == nil && (s.Schedule == "" || s.Schedule == "none") {
 		return errors.New("set a --threshold, a --schedule or both; to stop the charges use: heroctl balance auto-topup off")
@@ -208,7 +208,7 @@ func printAutoTopup(cmd *cobra.Command, a *client.AutoTopup) error {
 	}
 	method := a.PaymentMethod
 	if !a.HasMandate {
-		method = "none (the first payment is not completed)"
+		method = "none; store one with: heroctl balance auto-topup setup <amount>"
 	}
 	_, _ = fmt.Fprintf(out, "Automatic top-up:  %s\nPayment method:    %s\nAmount:            %s EUR\n", state, method, a.AmountEUR)
 	if a.ThresholdEUR != nil {

@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 // runAPI runs the command against the fake API and returns stdout and stderr together.
@@ -131,6 +133,20 @@ func TestUsageGroupsAndPeriods(t *testing.T) {
 	}
 	if got := usagePeriod("x", "day"); got != "x" {
 		t.Errorf("an unreadable time is shown as it is, got %q", got)
+	}
+}
+
+// Every version of an app is a deployment of its own; the table shows the app once.
+func TestUsageAddsUpTheDeploymentsOfAnApp(t *testing.T) {
+	hours := func(v float64) *float64 { return &v }
+	bot := "bot"
+	rows := mergeUsage([]client.UsageRow{
+		{AppName: "web", CostMicroEUR: 3, UsageAmount: hours(1), Unit: "h"}, {AppName: "web", CostMicroEUR: 4, UsageAmount: hours(2), Unit: "h"},
+		{AppName: "api", CostMicroEUR: 1, UsageAmount: hours(1), Unit: "h"}, {AppName: "api", CostMicroEUR: 1, UsageAmount: hours(1), Unit: "GB"},
+		{AppName: "web", CostMicroEUR: 9, Agent: &bot},
+	})
+	if len(rows) != 3 || rows[0].CostMicroEUR != 7 || *rows[0].UsageAmount != 3 || rows[1].UsageAmount != nil || rows[1].Unit != "" || rows[2].CostMicroEUR != 9 {
+		t.Errorf("rows = %+v", rows)
 	}
 }
 
@@ -257,7 +273,7 @@ func TestAutoTopupShow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustContain(t, "show", out, "on", "first payment is not completed", "25.00 EUR", "10.00 EUR", "weekly", "Next charge", "Last charge", "card declined")
+	mustContain(t, "show", out, "on", "none; store one with", "25.00 EUR", "10.00 EUR", "weekly", "Next charge", "Last charge", "card declined")
 	a.on("GET /api/v1/billing/auto-topup", map[string]any{"configured": false})
 	if out, _ = runAPI(t, a, balanceCmd, "auto-topup"); !strings.Contains(out, "auto-topup setup <amount>") {
 		t.Errorf("not set up: %q", out)
