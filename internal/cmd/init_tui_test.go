@@ -12,6 +12,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 func formKey(s string) tea.KeyPressMsg {
@@ -261,7 +263,7 @@ func TestRunInitFormProgram(t *testing.T) {
 			in, w := io.Pipe()
 			defer func() { _ = w.Close() }()
 			go func() { _, _ = io.WriteString(w, tc.keys) }()
-			a, err := runInitForm(ctx, in, io.Discard, "shop", "go", "")
+			a, err := runInitForm(ctx, in, io.Discard, nil, "shop", "go", "")
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -278,7 +280,7 @@ func TestInitPicksTheFormOnlyInATerminal(t *testing.T) {
 	t.Cleanup(func() { interactive, runInitForm = oldTerm, oldForm })
 	t.Setenv("TERM", "xterm")
 	forms := 0
-	runInitForm = func(_ context.Context, _ io.Reader, _ io.Writer, name, lang, project string) (initAnswers, error) {
+	runInitForm = func(_ context.Context, _ io.Reader, _ io.Writer, _ func() *client.Pricing, name, lang, project string) (initAnswers, error) {
 		forms++
 		return initDefaultsFor(name, lang)
 	}
@@ -307,7 +309,7 @@ func TestInitPicksTheFormOnlyInATerminal(t *testing.T) {
 	}
 	interactive = func() bool { return true }
 	t.Setenv("TERM", "xterm")
-	runInitForm = func(context.Context, io.Reader, io.Writer, string, string, string) (initAnswers, error) {
+	runInitForm = func(context.Context, io.Reader, io.Writer, func() *client.Pricing, string, string, string) (initAnswers, error) {
 		return initAnswers{}, errInitCancelled
 	}
 	dir := filepath.Join(t.TempDir(), "x")

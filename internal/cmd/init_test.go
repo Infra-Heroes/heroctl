@@ -14,7 +14,7 @@ import (
 func runInit(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	var out strings.Builder
-	cmd := initCmd()
+	cmd := initCmd(&Deps{})
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetArgs(args)

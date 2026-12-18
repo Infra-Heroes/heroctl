@@ -63,4 +63,6 @@ var appTexts = map[string]string{
 	"sandbox stop":                   "Sandbox \"dev\": stop requested.\n",
 	"sandbox delete":                 "Sandbox \"dev\" deleted.\n",
 	"sandbox reset":                  "Sandbox \"dev\" reset. Start it with: heroctl sandbox start dev --project app\n",
+	"deployments requests":           "Requests to web per day (UTC)  ▁█\n\nDAY         TOTAL  OK    4XX  5XX\n2026-12-13  10     8     1    1\n2026-12-14  1200   1190  10   0\nSum         1210   1198  11   1\n",
+	"deployments autoscale":          "web gets a replica above 70% CPU and loses one below 35%, within min_replicas and max_replicas.\n\nTo keep this on the next deploy, add to hero.toml:\n\n[labels]\n\"hero-scale-cpu-up\"   = \"70\"\n\"hero-scale-cpu-down\" = \"35\"\n",
 }

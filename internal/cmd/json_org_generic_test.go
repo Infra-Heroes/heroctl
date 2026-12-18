@@ -15,6 +15,9 @@ var orgPaths = []string{
 	"heroctl accept-invite", "heroctl agents approval", "heroctl agents budget list", "heroctl agents budget rm",
 	"heroctl agents budget set", "heroctl agents kill", "heroctl agents unblock", "heroctl approvals approve",
 	"heroctl approvals deny", "heroctl approvals get", "heroctl approvals list", "heroctl audit", "heroctl balance",
+	"heroctl balance auto-topup", "heroctl balance auto-topup off", "heroctl balance auto-topup remove", "heroctl balance auto-topup set",
+	"heroctl balance auto-topup setup", "heroctl billing invoices", "heroctl billing invoices download", "heroctl billing usage",
+	"heroctl budget rm", "heroctl budget set", "heroctl budget show", "heroctl estimate",
 	"heroctl balance ledger", "heroctl balance payments", "heroctl balance topup", "heroctl billing", "heroctl billing set",
 	"heroctl ci github", "heroctl init", "heroctl members invitations list", "heroctl members invitations revoke",
 	"heroctl members invite", "heroctl members list", "heroctl members remove", "heroctl members set-role",
@@ -59,8 +62,8 @@ func TestOrgJSON_EveryCommandHasACaseIsMarkedAndDocumentsItsFields(t *testing.T)
 		}
 		mustContain(t, p+" help", cmd.Long, "With --json it prints", jsonFailureHelp)
 	}
-	if len(orgPaths) != 63 {
-		t.Errorf("%d commands, the scope is 63", len(orgPaths))
+	if len(orgPaths) != 75 {
+		t.Errorf("%d commands, the scope is 75", len(orgPaths))
 	}
 }
 
@@ -131,7 +134,7 @@ func TestOrgJSON_AChangeThatFailsHasNoResult(t *testing.T) {
 
 // The commands that ask first, with --json and without --yes.
 func TestOrgJSON_ConfirmingCommandsRefuseWithoutYesEvenOnATerminal(t *testing.T) {
-	names := []string{"agents kill", "members invitations revoke", "members remove", "members transfer-owner", "notifications delete",
+	names := []string{"agents kill", "balance auto-topup remove", "members invitations revoke", "members remove", "members transfer-owner", "notifications delete",
 		"projects delete", "teams delete", "tokens delete", "tokens revoke-agent"}
 	for _, name := range names {
 		c := caseNamed(t, orgCases(), name)
@@ -181,7 +184,7 @@ func TestOrgText_DefaultOutputIsUnchanged(t *testing.T) {
 			if !ok {
 				t.Fatalf("GOLDEN %q: %q,", c.name, got)
 			}
-			if got != want {
+			if want = api.fill(want); got != want {
 				t.Errorf("stdout differs\n got: %q\nwant: %q", got, want)
 			}
 			if r.procStdout != "" {

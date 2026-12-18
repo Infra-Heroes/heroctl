@@ -12,13 +12,18 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func validateCmd() *cobra.Command {
+func validateCmd(deps *Deps) *cobra.Command {
+	var project string
 	cmd := &cobra.Command{
 		Use:   "validate [file]",
 		Short: "Check a hero.toml file before you deploy it",
 		Long: `Checks a hero.toml deployment configuration file the way "heroctl deploy" does,
 without a login, a build or a network request. Defaults to hero.toml in the
 current directory if no file is provided.
+
+With --project it also asks the platform whether the project has the secrets and
+volumes the file refers to, which the deploy would stop on. That needs a login; the
+project of an active workspace is not used.
 
 The check is strict. These are errors, not warnings, and the command exits
 non-zero:
@@ -28,7 +33,8 @@ non-zero:
   - an invalid value: a port outside 1-65535, a health_check_port outside
     0-65535, an HTTP health_path that does not start with "/", a negative
     cpu, memory_mb or replica count, an invalid app name, an environment
-    variable name that is not valid, or a malformed [network] rule.
+    variable name that is not valid, a "secret:NAME" whose NAME cannot be a secret's,
+    or a malformed [network] rule.
 
 Every problem is listed, one per line, with the file name and the exact key.
 The keys under [env] and [labels] are your own and are not checked for
@@ -36,7 +42,8 @@ spelling. Run validate before you deploy; "heroctl deploy" runs the same checks
 and stops before it builds, pushes or submits anything when one fails.
 
   heroctl validate
-  heroctl validate staging/hero.toml`,
+  heroctl validate staging/hero.toml
+  heroctl validate --project my-project`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fileName := "hero.toml"
@@ -61,7 +68,13 @@ and stops before it builds, pushes or submits anything when one fails.
 				return fmt.Errorf("%s: read: %w", fileName, err)
 			}
 
-			_, _, checkErr := checkHeroFile(cmd.ErrOrStderr(), fileName, bytes.NewReader(raw))
+			cfg, _, checkErr := checkHeroFile(cmd.ErrOrStderr(), fileName, bytes.NewReader(raw))
+			if checkErr == nil && project != "" {
+				if err := deps.ensureClient(cmd); err != nil {
+					return err
+				}
+				checkErr = checkAgainstProject(cmd.Context(), deps, fileName, project, cfg)
+			}
 			if jsonMode(cmd) {
 				// The file was read: its problems are the result, and the command still fails.
 				if werr := writeJSON(cmd, newValidateJSON(fileName, raw, checkErr)); werr != nil {
@@ -77,7 +90,8 @@ and stops before it builds, pushes or submits anything when one fails.
 			return nil
 		},
 	}
-	return withJSON(cmd, "one object: file, valid, app_name (null when it cannot be read) and errors, one text per problem (an empty array when\n"+
+	cmd.Flags().StringVar(&project, "project", "", "Also check that this project has the secrets and volumes of the file (needs a login)")
+	return withJSON(noWorkspaceProject(cmd), "one object: file, valid, app_name (null when it cannot be read) and errors, one text per problem (an empty array when\n"+
 		"the file is valid). A file with problems is still printed, and the command then exits 1 with the problems on stderr too; a file\n"+
 		"that cannot be read at all prints nothing on stdout.")
 }

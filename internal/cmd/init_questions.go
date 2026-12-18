@@ -6,13 +6,16 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 // runInitQuestions asks for the settings: in the full-screen form when a person sits
 // at a terminal, else line by line.
-func runInitQuestions(cmd *cobra.Command, plain bool, name, lang, project string) (initAnswers, error) {
+func runInitQuestions(cmd *cobra.Command, deps *Deps, plain bool, name, lang, project string) (initAnswers, error) {
 	if !plain && !jsonMode(cmd) && interactive() && os.Getenv("TERM") != "dumb" {
-		return runInitForm(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), name, lang, project)
+		rates := func() *client.Pricing { return initPricing(cmd.Context(), deps) }
+		return runInitForm(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), rates, name, lang, project)
 	}
 	out := progressOut(cmd)
 	_, _ = fmt.Fprint(out, "Creating a starter app. Press Enter to take the default in brackets.\n\n")

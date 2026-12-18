@@ -13,7 +13,9 @@ import (
 func billingCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "billing",
-		Short: "Show or set the billing details used on invoices",
+		Short: "Billing details, usage and invoices",
+		Long: `Shows the billing details used on invoices. Sub-commands change them (set), show what was
+spent on what (usage) and list and download the invoices (invoices).`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 			profile, err := deps.Client.GetBillingProfile(cmd.Context())
@@ -50,7 +52,7 @@ func billingCmd(deps *Deps) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.AddCommand(billingSetCmd(deps))
+	cmd.AddCommand(billingSetCmd(deps), billingUsageCmd(deps), billingInvoicesCmd(deps))
 	return withJSON(cmd, "one object: set (false when no billing details are set, then everything else is null), recipient_type, name,\n"+
 		"email, street, postal_code, city, country, vat_number, organization_number, vat_rate and vat_reverse_charge.")
 }
