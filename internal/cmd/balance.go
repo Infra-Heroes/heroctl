@@ -104,7 +104,7 @@ func balanceCmd(deps *Deps) *cobra.Command {
 		Long: `Show the current prepaid balance for your org, in euros.
 
 Sub-commands cover the rest of billing: what the balance went on (ledger),
-adding to it (topup) and what has been paid (payments). Rates and the top-up
+adding to it (topup, auto-topup) and what has been paid (payments). Rates and the top-up
 limits are published by "heroctl pricing".`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -159,7 +159,7 @@ limits are published by "heroctl pricing".`,
 		},
 	}
 
-	cmd.AddCommand(balanceLedgerCmd(deps), balanceTopupCmd(deps), balancePaymentsCmd(deps))
+	cmd.AddCommand(balanceLedgerCmd(deps), balanceTopupCmd(deps), balancePaymentsCmd(deps), balanceAutoTopupCmd(deps))
 	return withJSON(cmd, "one object: org_id, name, billing_mode, balance_micro_eur (what was paid), promotional_credit_micro_eur,\n"+
 		"spendable_credit_micro_eur, burn_micro_eur_hour (what everything running costs per hour), hours_left and grace_until\n"+
 		"(only while the org is in the grace window after its balance hit zero). Amounts are micro-euro (1 EUR = 1000000);\n"+

@@ -91,6 +91,9 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	if healthCheckType == "" {
 		healthCheckType = "http"
 	}
+	if line := deployCostLine(ctx, deps, project.ID, heroCfg); line != "" {
+		_, _ = fmt.Fprintln(out, line)
+	}
 	_, _ = fmt.Fprintf(out, "Deploying to project %q (ID: %s)...\n", project.Name, project.ID)
 	deployment, err := deps.Client.CreateDeployment(ctx, project.ID, client.CreateDeploymentRequest{
 		AppName:         heroCfg.App.Name,

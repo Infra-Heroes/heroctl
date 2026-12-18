@@ -28,7 +28,7 @@ const initNoWorkspaceProject = "heroctl/no-workspace-project"
 
 var initNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$|^[a-z0-9]$`)
 
-func initCmd() *cobra.Command {
+func initCmd(deps *Deps) *cobra.Command {
 	var name, lang, project string
 	var force, noGit, ask, plain bool
 
@@ -60,7 +60,8 @@ the names of secrets and a database; on request also the advanced ones: private,
 domains, health check type and port, replicas, database version and size, volumes,
 scheduled jobs and the outbound network. Taking every default gives what init writes
 without -i. Secret values are never asked for or written; init prints the heroctl secrets
-set command for each.
+set command for each. It also shows what the app will cost; for that it reads the public
+price list, and works without it when offline.
 
 In a terminal -i opens a full-screen form: it shows the hero.toml as it grows, esc goes
 back to the question before, and nothing is written until you confirm at the end. With
@@ -98,7 +99,7 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 
 			var answers *initAnswers
 			if ask {
-				a, err := runInitQuestions(cmd, plain, name, lang, project)
+				a, err := runInitQuestions(cmd, deps, plain, name, lang, project)
 				if err != nil {
 					return err
 				}
@@ -194,6 +195,9 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 			}
 			if answers != nil {
 				printInitPreparation(out, *answers)
+				if cost := initCostLine(initPricing(cmd.Context(), deps), files["hero.toml"]); cost != "" {
+					_, _ = fmt.Fprintf(out, "\nCost: %s (see: heroctl estimate).\n", cost)
+				}
 			}
 			if jsonMode(cmd) {
 				return writeJSON(cmd, result)

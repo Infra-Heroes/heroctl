@@ -131,7 +131,7 @@ func withWorkspaces(t *testing.T, _ *appAPI) { seedWorkspaces(t) }
 
 func orgCases() []jsonCase {
 	var all []jsonCase
-	for _, g := range [][]jsonCase{balanceCases(), orgsCases(), agentCases(), approvalCases(), memberCases(), notificationCases(),
+	for _, g := range [][]jsonCase{balanceCases(), costCases(), orgsCases(), agentCases(), approvalCases(), memberCases(), notificationCases(),
 		projectCases(), teamCases(), tokenCases(), localCases(), workspaceCases()} {
 		all = append(all, g...)
 	}

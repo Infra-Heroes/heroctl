@@ -118,7 +118,7 @@ func TestInitJSON_ProgressGoesToStderrAndTheFilesAreListed(t *testing.T) {
 func TestInitJSON_WithoutAProjectItIsNull(t *testing.T) {
 	api := newAppAPI(t)
 	t.Chdir(api.dir)
-	r := api.run(t, noDeps(initCmd), "", "--name", "shop", "--no-git", "--json")
+	r := api.run(t, initCmd, "", "--name", "shop", "--no-git", "--json")
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -138,7 +138,7 @@ func TestInitJSON_ReportsTheGitRepositoryItMade(t *testing.T) {
 	}
 	api := newAppAPI(t)
 	t.Chdir(api.dir)
-	r := api.run(t, noDeps(initCmd), "", "--name", "shop", "--json")
+	r := api.run(t, initCmd, "", "--name", "shop", "--json")
 	if r.err != nil {
 		t.Fatalf("%v\n%s", r.err, r.stderr)
 	}
@@ -148,7 +148,7 @@ func TestInitJSON_ReportsTheGitRepositoryItMade(t *testing.T) {
 	}
 	mustContain(t, "stderr", r.stderr, "Ran git init")
 	// A second run finds the repository and does not make one.
-	r = api.run(t, noDeps(initCmd), "", "--name", "shop", "--force", "--json")
+	r = api.run(t, initCmd, "", "--name", "shop", "--force", "--json")
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -162,7 +162,7 @@ func TestInitJSON_AFailureAfterSomeFilesKeepsTheResult(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(api.dir, "Dockerfile"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	r := api.run(t, noDeps(initCmd), "", "--name", "shop", "--lang", "go", "--project", "app", "--no-git", "--force", "--json")
+	r := api.run(t, initCmd, "", "--name", "shop", "--lang", "go", "--project", "app", "--no-git", "--force", "--json")
 	if r.err == nil {
 		t.Fatal("exit 0")
 	}
@@ -191,7 +191,7 @@ func TestInitJSON_RefusedBeforeWritingHasNoResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"--no-git"}, {"--lang", "cobol"}, {"--name", "Bad Name!"}} {
-		r := api.run(t, noDeps(initCmd), "", append(args, "--json")...)
+		r := api.run(t, initCmd, "", append(args, "--json")...)
 		if r.err == nil || r.stdout != "" {
 			t.Errorf("%v: err = %v, stdout = %q", args, r.err, r.stdout)
 		}

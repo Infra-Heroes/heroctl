@@ -51,7 +51,7 @@ func localCases() []jsonCase {
 			keys: ks("version"), fields: map[string]any{"version": "dev"},
 		},
 		{
-			name: "init", root: noDeps(initCmd), noFail: true,
+			name: "init", root: initCmd, noFail: true,
 			args:   []string{"--lang", "go", "--project", "app", "--name", "shop", "--no-git"},
 			setup:  inScratch,
 			keys:   ks("name", "lang", "directory", "project", "files", "git_initialized"),

@@ -40,22 +40,39 @@ func New(serverURL, authDomain, clientID string, tok *auth.Token) *Client {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
-	if err := c.ensureToken(ctx); err != nil {
+	resp, err := c.request(ctx, method, path, body)
+	if err != nil {
 		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if out != nil {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			return fmt.Errorf("decode response: %w", err)
+		}
+	}
+	return nil
+}
+
+// request sends one request with the client's login and returns the answer, whose
+// body the caller closes. An answer of 400 or above is an error, never a response.
+func (c *Client) request(ctx context.Context, method, path string, body any) (*http.Response, error) {
+	if err := c.ensureToken(ctx); err != nil {
+		return nil, err
 	}
 
 	var bodyReader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("marshal request body: %w", err)
+			return nil, fmt.Errorf("marshal request body: %w", err)
 		}
 		bodyReader = bytes.NewReader(b)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bodyReader)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token.AccessToken)
 	if c.org != "" {
@@ -70,38 +87,36 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("request %s %s: %w", method, path, err)
+		return nil, fmt.Errorf("request %s %s: %w", method, path, err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-
 	if resp.StatusCode >= 400 {
-		var errResp struct {
-			Error              string            `json:"error"`
-			DomainVerification []DomainChallenge `json:"domain_verification"`
-			Replicas           []string          `json:"replicas"`
-			ApprovalID         string            `json:"approval_id"`
-			Action             string            `json:"action"`
-			ExpiresAt          time.Time         `json:"expires_at"`
-		}
-		_ = json.NewDecoder(resp.Body).Decode(&errResp)
-		if resp.StatusCode == http.StatusPreconditionRequired && errResp.ApprovalID != "" {
-			return &ApprovalRequiredError{ID: errResp.ApprovalID, Action: errResp.Action, ExpiresAt: errResp.ExpiresAt}
-		}
-		if resp.StatusCode == http.StatusConflict && len(errResp.Replicas) > 0 {
-			return &ReplicaChoiceError{Message: errResp.Error, Replicas: errResp.Replicas}
-		}
-		if len(errResp.DomainVerification) > 0 {
-			return &DomainVerificationError{Message: errResp.Error, Pending: errResp.DomainVerification}
-		}
-		return &StatusError{Code: resp.StatusCode, Message: errResp.Error}
+		defer func() { _ = resp.Body.Close() }()
+		return nil, responseError(resp)
 	}
+	return resp, nil
+}
 
-	if out != nil {
-		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-			return fmt.Errorf("decode response: %w", err)
-		}
+// responseError reads the error of an answer of 400 or above.
+func responseError(resp *http.Response) error {
+	var errResp struct {
+		Error              string            `json:"error"`
+		DomainVerification []DomainChallenge `json:"domain_verification"`
+		Replicas           []string          `json:"replicas"`
+		ApprovalID         string            `json:"approval_id"`
+		Action             string            `json:"action"`
+		ExpiresAt          time.Time         `json:"expires_at"`
 	}
-	return nil
+	_ = json.NewDecoder(resp.Body).Decode(&errResp)
+	if resp.StatusCode == http.StatusPreconditionRequired && errResp.ApprovalID != "" {
+		return &ApprovalRequiredError{ID: errResp.ApprovalID, Action: errResp.Action, ExpiresAt: errResp.ExpiresAt}
+	}
+	if resp.StatusCode == http.StatusConflict && len(errResp.Replicas) > 0 {
+		return &ReplicaChoiceError{Message: errResp.Error, Replicas: errResp.Replicas}
+	}
+	if len(errResp.DomainVerification) > 0 {
+		return &DomainVerificationError{Message: errResp.Error, Pending: errResp.DomainVerification}
+	}
+	return &StatusError{Code: resp.StatusCode, Message: errResp.Error}
 }
 
 // StatusError is an HTTP error answer from hero-api. Its text is the API's own

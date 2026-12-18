@@ -15,7 +15,7 @@ import (
 func runInitInput(t *testing.T, input string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	var out, errOut strings.Builder
-	cmd := initCmd()
+	cmd := initCmd(&Deps{})
 	// --json belongs to the root command; jsonMode reads it from the command's flags.
 	cmd.Flags().Bool("json", false, "")
 	cmd.SetIn(strings.NewReader(input))

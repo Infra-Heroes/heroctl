@@ -9,6 +9,8 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 // errInitCancelled is returned when the form is left with ctrl+c.
@@ -34,6 +36,11 @@ type initForm struct {
 	cursor int
 	reason string // why the last answer was refused
 	scroll int    // first line of the review
+
+	// loadRates reads the public price list; rates is its result, nil until then and
+	// when it cannot be read.
+	loadRates func() *client.Pricing
+	rates     *client.Pricing
 
 	width, height   int
 	done, cancelled bool
@@ -91,12 +98,22 @@ func (m initForm) back() initForm {
 	return m.advance()
 }
 
-func (m initForm) Init() tea.Cmd { return nil }
+// initRatesMsg carries the price list once it was read.
+type initRatesMsg struct{ rates *client.Pricing }
+
+func (m initForm) Init() tea.Cmd {
+	if m.loadRates == nil {
+		return nil
+	}
+	return func() tea.Msg { return initRatesMsg{m.loadRates()} }
+}
 
 func (m initForm) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case initRatesMsg:
+		m.rates = msg.rates
 	case tea.PasteMsg:
 		return m.paste(msg.Content), nil
 	case tea.KeyPressMsg:
@@ -263,8 +280,10 @@ func (m initForm) submit() initForm {
 
 // runInitForm shows the form and returns the answers; a variable so tests can
 // replace it.
-var runInitForm = func(ctx context.Context, in io.Reader, out io.Writer, name, lang, project string) (initAnswers, error) {
-	last, err := tea.NewProgram(newInitForm(name, lang, project), tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out)).Run()
+var runInitForm = func(ctx context.Context, in io.Reader, out io.Writer, rates func() *client.Pricing, name, lang, project string) (initAnswers, error) {
+	form := newInitForm(name, lang, project)
+	form.loadRates = rates
+	last, err := tea.NewProgram(form, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out)).Run()
 	if err != nil {
 		return initAnswers{}, err
 	}

@@ -115,6 +115,8 @@ func newRootCmd() *cobra.Command {
 		balanceCmd(&deps),
 		pricingCmd(&deps),
 		billingCmd(&deps),
+		budgetCmd(&deps),
+		estimateCmd(&deps),
 		loginCmd(),
 		signupCmd(),
 		orgsCmd(&deps),
@@ -146,7 +148,7 @@ func newRootCmd() *cobra.Command {
 		tuiCmd(&deps),
 		versionCmd(),
 		validateCmd(),
-		initCmd(),
+		initCmd(&deps),
 		workspaceCmd(),
 	)
 

@@ -91,6 +91,12 @@ type Payment struct {
 	CheckoutURL   string `json:"checkout_url"`
 	InvoiceNumber string `json:"invoice_number"`
 	CreatedAt     string `json:"created_at"`
+	// InvoicedAt, VATRate and VATReverseCharge describe the invoice; empty until
+	// there is one. RefundedEUR is what was paid back, a decimal string.
+	InvoicedAt       string `json:"invoiced_at"`
+	VATRate          string `json:"vat_rate"`
+	VATReverseCharge bool   `json:"vat_reverse_charge"`
+	RefundedEUR      string `json:"refunded_eur"`
 }
 
 // Checkout is the response from POST /api/v1/payments/checkout.

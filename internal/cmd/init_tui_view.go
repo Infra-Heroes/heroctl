@@ -59,6 +59,9 @@ func (m initForm) render() string {
 		lines = append(lines, "")
 	}
 	head := initTitleStyle.Render("heroctl init") + initDimStyle.Render(" · "+section)
+	if cost := initCostLine(m.rates, renderInitHeroToml(m.answers)); cost != "" && m.err == nil {
+		head += initDimStyle.Render(" · " + cost)
+	}
 	all := append([]string{head, ""}, lines...)
 	all = append(all, "", initDimStyle.Render(help))
 	for i := range all {
