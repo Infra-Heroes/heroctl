@@ -30,7 +30,7 @@ var initNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$|^[a-z0-9]
 
 func initCmd() *cobra.Command {
 	var name, lang, project string
-	var force, noGit, interactive bool
+	var force, noGit, ask, plain bool
 
 	cmd := &cobra.Command{
 		Use:         "init [directory]",
@@ -56,10 +56,15 @@ the workflows later. Languages: static, go, node, python.
 
 With --interactive (-i) init asks for the settings of hero.toml instead: name, language,
 project, vCPUs, memory, port, health check path, scale to zero, environment variables,
-the names of secrets and a database. Enter takes the default in brackets, which is what
-init writes without -i. Secret values are never asked for or written; init prints the
-heroctl secrets set command for each. The answers are read one per line, so they can
-also come from a pipe.
+the names of secrets and a database; on request also the advanced ones: private, custom
+domains, health check type and port, replicas, database version and size, volumes,
+scheduled jobs and the outbound network. Taking every default gives what init writes
+without -i. Secret values are never asked for or written; init prints the heroctl secrets
+set command for each.
+
+In a terminal -i opens a full-screen form: it shows the hero.toml as it grows, esc goes
+back to the question before, and nothing is written until you confirm at the end. With
+--plain, --json, TERM=dumb or input from a pipe the questions come line by line.
 
 Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate), not init.
 
@@ -92,8 +97,8 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 			}
 
 			var answers *initAnswers
-			if interactive {
-				a, err := askInitAnswers(newInitPrompter(cmd.InOrStdin(), progressOut(cmd)), name, lang, project)
+			if ask {
+				a, err := runInitQuestions(cmd, plain, name, lang, project)
 				if err != nil {
 					return err
 				}
@@ -187,11 +192,8 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 			} else {
 				_, _ = fmt.Fprintf(out, "  heroctl login\n  heroctl deploy --project %s\n", project)
 			}
-			if answers != nil && len(answers.Secrets) > 0 {
-				_, _ = fmt.Fprintln(out, "\nBefore the first deploy, set the secrets:")
-				for _, sec := range answers.Secrets {
-					_, _ = fmt.Fprintf(out, "  heroctl secrets set %s --project %s\n", sec, projectOrPlaceholder(project))
-				}
+			if answers != nil {
+				printInitPreparation(out, *answers)
 			}
 			if jsonMode(cmd) {
 				return writeJSON(cmd, result)
@@ -204,7 +206,8 @@ Already have an app? You need a Dockerfile and a hero.toml (see heroctl validate
 	cmd.Flags().StringVar(&lang, "lang", "static", "Language of the starter app: "+strings.Join(initLanguages(), ", "))
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite files that exist already")
 	cmd.Flags().BoolVar(&noGit, "no-git", false, "Do not run git init")
-	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "Ask for the settings of hero.toml (size, port, health check, variables, secrets, database)")
+	cmd.Flags().BoolVarP(&ask, "interactive", "i", false, "Ask for the settings of hero.toml (size, port, health check, variables, secrets, database, advanced)")
+	cmd.Flags().BoolVar(&plain, "plain", false, "With -i: ask line by line instead of in a full-screen form")
 	return withJSON(cmd, "one object: name, lang, directory (absolute), project (null: none), files (what was written, relative to the directory) and\n"+
 		"git_initialized (whether this run ran git init). If it fails after it wrote some files, they are in the result, with an error. The\n"+
 		"file names and the next steps go to stderr.")

@@ -2,11 +2,9 @@ package cmd
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/Infra-Heroes/heroctl/internal/toml"
 )
@@ -18,10 +16,6 @@ const (
 	initMinMemoryMB = 128
 	initMaxMemoryMB = 16384
 )
-
-// initKeyRe is what the API accepts as a secret name, and the same rule keeps the
-// names of environment variables portable.
-var initKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
 // initDefaultHealthPath is the path every starter's server answers the health check on.
 const initDefaultHealthPath = "/healthz"
@@ -42,6 +36,8 @@ type initAnswers struct {
 	Env                 []initEnvVar
 	Secrets             []string // names; the values are set with heroctl secrets set
 	Database            string   // an engine, or "" for none
+
+	initAdvanced
 }
 
 // initDefaultsFor reads the defaults of a language's starter from its hero.toml, so
@@ -81,43 +77,56 @@ func initDefaultsFor(name, lang string) (initAnswers, error) {
 }
 
 // askInitAnswers walks through the questions. name, lang and project are the
-// answers so far (from the flags or the directory); every question shows its
-// default and takes it on Enter.
-func askInitAnswers(p *initPrompter, name, lang, project string) (initAnswers, error) {
-	_, _ = fmt.Fprintln(p.out, "Creating a starter app. Press Enter to take the default in brackets.")
-	_, _ = fmt.Fprintln(p.out)
-	var a initAnswers
-	var err error
+// answers so far (from the flags or the directory); every question has a default.
+// When p fails, the answers up to there come with the error: the TUI shows them.
+func askInitAnswers(p initAsker, name, lang, project string) (initAnswers, error) {
+	p.section("App")
+	a, err := initDefaultsFor(name, lang)
+	if err != nil {
+		return a, err
+	}
+	a.Project = project
 	if name, err = p.text("App name (lower case letters, digits, hyphens)", name, checkInitName); err != nil {
 		return a, err
 	}
-	langs := initLanguages()
-	if lang, err = p.choice("Language", langs, lang); err != nil {
+	a.Name = name
+	if lang, err = p.choice("Language", initLanguages(), lang); err != nil {
 		return a, err
 	}
-	if a, err = initDefaultsFor(name, initPick(langs, lang)); err != nil {
+	if a, err = initDefaultsFor(name, lang); err != nil {
 		return a, err
 	}
-	if a.Project, err = p.text("Project to deploy to (empty: decide later)", project, checkInitProject); err != nil {
+	a.Project = project
+	if project, err = p.text("Project to deploy to (empty: decide later)", project, checkInitProject); err != nil {
 		return a, err
 	}
+	a.Project = project
+	p.section("Deployment")
 	if err = askInitDeploy(p, &a); err != nil {
 		return a, err
 	}
+	p.section("Environment")
 	if err = askInitEnv(p, &a); err != nil {
 		return a, err
 	}
+	p.section("Database")
 	db, err := p.choice("Database next to the app", initDatabases, initOrNone(a.Database))
 	if err != nil {
 		return a, err
 	}
-	if a.Database = initPick(initDatabases, db); a.Database == "none" {
+	if a.Database = db; db == "none" {
 		a.Database = ""
 	}
-	return a, nil
+	p.section("Advanced")
+	more, err := p.yesNo("Advanced settings (replicas, health check type, domains, volumes, jobs, network)", false)
+	if err != nil || !more {
+		return a, err
+	}
+	err = askInitAdvanced(p, &a)
+	return a, err
 }
 
-func askInitDeploy(p *initPrompter, a *initAnswers) error {
+func askInitDeploy(p initAsker, a *initAnswers) error {
 	var err error
 	if a.CPU, err = p.number("vCPUs", a.CPU, 1, initMaxCPU); err != nil {
 		return err
@@ -126,7 +135,7 @@ func askInitDeploy(p *initPrompter, a *initAnswers) error {
 		return err
 	}
 	if initTemplates[a.Lang].fixedServer {
-		_, _ = fmt.Fprintf(p.out, "Port %d and health check path %s: the %s starter always serves these\n", a.Port, a.HealthPath, a.Lang)
+		p.note("Port %d and health check path %s: the %s starter always serves these", a.Port, a.HealthPath, a.Lang)
 	} else {
 		def := a.Port
 		if a.Port, err = p.number("Port the app listens on", a.Port, 1, toml.MaxPort); err != nil {
@@ -161,9 +170,9 @@ func initApplyAnswers(files map[string]string, t initTemplate, a initAnswers) {
 
 // askInitEnv shows the template's variables and secrets and asks for more. A
 // variable given again replaces the one before; secrets only get a name here.
-func askInitEnv(p *initPrompter, a *initAnswers) error {
+func askInitEnv(p initAsker, a *initAnswers) error {
 	for _, e := range a.Env {
-		_, _ = fmt.Fprintf(p.out, "  already set: %s=%s\n", e.Key, e.Value)
+		p.note("already set: %s=%s", e.Key, e.Value)
 	}
 	vars, err := p.list("Environment variables as KEY=value", checkInitEnvVar)
 	if err != nil {
@@ -174,7 +183,7 @@ func askInitEnv(p *initPrompter, a *initAnswers) error {
 		a.Env = setInitEnv(a.Env, strings.TrimSpace(k), strings.TrimSpace(val))
 	}
 	for _, s := range a.Secrets {
-		_, _ = fmt.Fprintf(p.out, "  already a secret: %s\n", s)
+		p.note("already a secret: %s", s)
 	}
 	names, err := p.list("Secret names, only the name: the value is set later with heroctl secrets set", func(s string) error {
 		if err := checkInitKey(s); err != nil {
@@ -222,94 +231,4 @@ func initOrNone(engine string) string {
 		return "none"
 	}
 	return engine
-}
-
-func checkInitName(s string) error {
-	if !initNameRe.MatchString(s) {
-		return fmt.Errorf("%q: use lower case letters, digits and hyphens (1 to 40 characters)", s)
-	}
-	return nil
-}
-
-func checkInitProject(s string) error {
-	if s != "" && !ciProjectRe.MatchString(s) {
-		return fmt.Errorf("%q is not a project name (letters, digits, '.', '_' and '-')", s)
-	}
-	return nil
-}
-
-func checkInitHealthPath(s string) error {
-	if !strings.HasPrefix(s, "/") || strings.ContainsAny(s, " \t\"") {
-		return fmt.Errorf("%q: the path starts with / and has no spaces or quotes, for example /healthz", s)
-	}
-	return nil
-}
-
-func checkInitKey(s string) error {
-	if !initKeyRe.MatchString(s) {
-		return fmt.Errorf("%q: use letters, digits and _ and do not start with a digit, for example API_KEY", s)
-	}
-	return nil
-}
-
-func checkInitEnvVar(s string) error {
-	k, v, ok := strings.Cut(s, "=")
-	if !ok {
-		return fmt.Errorf("%q: write KEY=value", s)
-	}
-	if err := checkInitKey(strings.TrimSpace(k)); err != nil {
-		return err
-	}
-	if strings.HasPrefix(strings.TrimSpace(v), "secret:") {
-		return fmt.Errorf("add %s as a secret below instead", strings.TrimSpace(k))
-	}
-	if strings.IndexFunc(v, unicode.IsControl) >= 0 {
-		return fmt.Errorf("the value of %s has a control character", strings.TrimSpace(k))
-	}
-	return nil
-}
-
-// renderInitHeroToml writes the hero.toml of the answers. Values are quoted with
-// strconv.Quote, which TOML reads the same way for the characters allowed here.
-func renderInitHeroToml(a initAnswers) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "[app]\nname = %q\n\n", a.Name)
-	fmt.Fprintf(&b, "[deploy]\ncpu = %d\nmemory_mb = %d\nport = %d\nhealth_path = %q\n", a.CPU, a.MemoryMB, a.Port, a.HealthPath)
-	if a.ScaleToZero {
-		b.WriteString("# Asleep while nothing happens; the next request wakes it.\nscale_to_zero = true\n")
-	}
-	if len(a.Env) > 0 || len(a.Secrets) > 0 {
-		b.WriteString("\n[env]\n")
-	}
-	for _, e := range a.Env {
-		fmt.Fprintf(&b, "%s = %s\n", e.Key, strconv.Quote(e.Value))
-	}
-	if len(a.Secrets) > 0 {
-		b.WriteString("# Secrets are never written here. Set each value once:\n")
-		for _, s := range a.Secrets {
-			fmt.Fprintf(&b, "#   heroctl secrets set %s --project %s\n", s, projectOrPlaceholder(a.Project))
-		}
-		for _, s := range a.Secrets {
-			fmt.Fprintf(&b, "%s = \"secret:%s\"\n", s, s)
-		}
-	}
-	if a.Database != "" {
-		fmt.Fprintf(&b, "\n# Created on the first deploy; the app gets its address as %s.\n", initDatabaseEnv(a.Database))
-		fmt.Fprintf(&b, "[[databases]]\nname = \"db\"\nengine = %q\n", a.Database)
-	}
-	return b.String()
-}
-
-func initDatabaseEnv(engine string) string {
-	if engine == "redis" {
-		return "REDIS_URL"
-	}
-	return "DATABASE_URL"
-}
-
-func projectOrPlaceholder(project string) string {
-	if project == "" {
-		return "<project>"
-	}
-	return project
 }

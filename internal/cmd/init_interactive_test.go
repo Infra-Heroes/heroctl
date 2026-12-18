@@ -91,6 +91,7 @@ func TestInitInteractiveWritesTheAnswers(t *testing.T) {
 		"SMTP_PASSWORD",   //
 		"",                // end of secrets
 		"postgres",        // database
+		"",                // advanced
 	}, "\n") + "\n"
 	stdout, _, err := runInitInput(t, input, dir, "--no-git", "-i")
 	if err != nil {
@@ -148,6 +149,7 @@ func TestInitInteractiveAsksAgainUntilValid(t *testing.T) {
 		"no-equals", "", // variables
 		"stripe-key", "STRIPE_KEY", "", // secrets
 		"oracle", "none", // database
+		"n", // advanced
 	}, "\n") + "\n"
 	stdout, _, err := runInitInput(t, input, dir, "--no-git", "-i")
 	if err != nil {
@@ -242,7 +244,7 @@ func TestInitDefaultsForAnUnknownLanguage(t *testing.T) {
 
 // Whichever question the input ends at, the answer is errInitInputEnded.
 func TestAskInitAnswersStopsAtEveryQuestion(t *testing.T) {
-	full := []string{"app", "static", "", "1", "256", "n", "", "", "none"}
+	full := []string{"app", "static", "", "1", "256", "n", "", "", "none", "n"}
 	for n := 0; n < len(full); n++ {
 		p, _ := prompterFor(strings.Join(full[:n], "\n") + strings.Repeat("\n", min(n, 1)))
 		if _, err := askInitAnswers(p, "app", "static", ""); !errors.Is(err, errInitInputEnded) {
