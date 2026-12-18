@@ -52,6 +52,8 @@ Deploying your application to the Infra-Heroes cloud is effortless.
 
 **Starting from scratch?** `heroctl init my-app --project my-project` creates a starter app (static, Go, Node or Python via `--lang`) with its `hero.toml`, Dockerfile and a README, and prints the commands for its first deploy. `my-project` is the name of an existing project (`heroctl projects list`); without `--project` the instructions say `<project>` and no GitHub workflows are written.
 
+**Rather be asked?** `heroctl init my-app -i` opens a form that walks through the settings of `hero.toml` (size, port, health check, variables, secret names, database) and shows the file as it grows. The last question leads to the advanced ones: private, custom domains, health check type, replicas, volumes, scheduled jobs and the outbound network. Enter takes the default, esc goes back, and nothing is written until you confirm. `--plain` asks line by line instead, which also works from a pipe.
+
 **Starting an AI agent?** `heroctl init my-agent --lang agent-anthropic --project my-project` (or `agent-openai`, `agent-langgraph`) creates an agent that runs with your own model key: a small server that runs it on a signed webhook (`POST /webhook`, HMAC-SHA256 with `WEBHOOK_SECRET`) or on a schedule (`[[jobs]]`), sleeps while nothing happens (`scale_to_zero`), and reads the key from a project secret (`heroctl secrets set ANTHROPIC_API_KEY`). The README it writes shows how to trigger it and how to keep it safe (agent token, budget, approval).
 
 **Scripts and AI agents:** [Deploy, check and roll back from the CLI](docs/quickstart.md) shows one deploy-wait-verify-rollback cycle with `--json`.
