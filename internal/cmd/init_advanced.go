@@ -90,12 +90,12 @@ func askInitHealth(p initAsker, a *initAnswers) error {
 
 func askInitReplicas(p initAsker, a *initAnswers) error {
 	p.section("Advanced: replicas")
-	lo, err := p.number("Replicas, at least", 1, 1, initMaxReplicas)
+	lo, err := p.number("Minimum replicas", 1, 1, initMaxReplicas)
 	if err != nil {
 		return err
 	}
 	a.MinReplicas = lo
-	hi, err := p.number("Replicas, at most (more than the minimum: scales with the load)", lo, lo, initMaxReplicas)
+	hi, err := p.number("Maximum replicas (more than the minimum: scales with the load)", lo, lo, initMaxReplicas)
 	if err != nil {
 		return err
 	}
