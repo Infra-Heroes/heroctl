@@ -245,7 +245,9 @@ type initJSON struct {
 	Project        *string  `json:"project"`
 	Files          []string `json:"files"`
 	GitInitialized bool     `json:"git_initialized"`
-	Error          *string  `json:"error,omitempty"`
+	// Detected is there only with --existing.
+	Detected *initDetectedJSON `json:"detected,omitempty"`
+	Error    *string           `json:"error,omitempty"`
 }
 
 // validateJSON is the result of validate; Errors has one text per problem.
