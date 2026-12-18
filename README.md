@@ -58,7 +58,9 @@ Deploying your application to the Infra-Heroes cloud is effortless.
 
 **Scripts and AI agents:** [Deploy, check and roll back from the CLI](docs/quickstart.md) shows one deploy-wait-verify-rollback cycle with `--json`.
 
-**Bringing an existing app?** You need two files in its root. A `Dockerfile` that starts your app, and a `hero.toml`:
+**Bringing an existing app?** Run `heroctl init --existing` in its directory. It finds the language, the port and the health check path in the files, says where it found each, and writes only `hero.toml` and, if there is none, a `Dockerfile` with a `.dockerignore`. It overwrites nothing, runs nothing of the app and sends nothing. It knows Go, Node (also Next.js and sites built with Vite, Astro or Create React App), Python (FastAPI, Flask, Django) and plain HTML; with a Dockerfile of your own, any language. Look at the files before you deploy: a port that is only set at run time cannot be found this way.
+
+By hand you need the same two files. A `Dockerfile` that starts your app, and a `hero.toml`:
 ```toml
 [app]
 name = "my-app"
@@ -82,6 +84,11 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
    heroctl validate            # or: heroctl validate path/to/hero.toml
    ```
    The check is strict. An unknown key (a typo such as `memroy_mb`, which the message answers with "did you mean memory_mb?", or `port` under `[app]` instead of `[deploy]`) and an invalid value (a `port` outside 1-65535, a `health_check_port` outside 0-65535, an HTTP `health_path` that does not start with `/`, a negative `cpu`, `memory_mb` or replica count) are errors: every problem is listed with the file name and the exact key, and the command exits non-zero. The keys under `[env]` and `[labels]` are yours and are not checked for spelling. `heroctl deploy` runs the same checks first and stops before it builds, pushes or submits anything.
+
+   With `--project` it also asks the platform whether the project has the secrets (`"secret:NAME"` under `[env]`) and volumes the file refers to, and prints the command that creates a missing one. This needs a login:
+   ```bash
+   heroctl validate --project my-project
+   ```
 
 3. **Deploy your project**:
    Navigate to your project directory containing your `hero.toml` and run:
@@ -162,6 +169,12 @@ max_replicas = 5
 - A replica is removed only when CPU is below `cpu-down` **and**, if memory is watched, memory is below half of its line, so that removing one does not push the rest straight back over it. If memory is watched but cannot be read at that moment, nothing is removed.
 - One replica is added or removed per check, every 30 seconds, always within `min_replicas` and `max_replicas`.
 
+**Trying a threshold without a deploy.** This sets the CPU target of a running app: it gets a replica above 70 % and loses one below half of that. `--default` goes back to the platform's thresholds. The next `heroctl deploy` takes the thresholds from `hero.toml` again, so write a target you want to keep there; the command prints the lines.
+
+```bash
+heroctl deployments autoscale my-app --cpu 70 --project my-project
+```
+
 **Vertical Scaling** (Executed via CLI)
 To adjust CPU cores and Memory limits of an active deployment, run:
 ```bash
@@ -216,6 +229,7 @@ The rollback redeploys the earlier image with the CPU, memory, environment, repl
 
 ```bash
 heroctl deployments metrics my-app --project my-project --range 24h   # CPU, memory, network: now, average, max, course
+heroctl deployments requests my-app --project my-project --days 14    # HTTP requests per day: total, ok, 4xx, 5xx
 heroctl deployments events my-app --project my-project                # starts, stops, restarts, resizes, deploys
 heroctl audit                                                          # who did what in your organisation
 ```
@@ -618,6 +632,52 @@ heroctl approvals approve <id>              # or: deny <id>
 The agent's request is then refused with an approval id (HTTP 428), and the organisation's owners and admins get a mail. Once approved, the agent sends the same request again within 15 minutes with `--approval <id>` (or `HERO_APPROVAL`); in MCP, `stop_deployment` and `rollback_deployment` take `approval_id`, and `get_approval` tells the agent whether it was decided. An approval works once and only for exactly the request it was given for.
 
 ---
+
+### 11. Costs, budget and invoices
+
+**Before you deploy.** `heroctl estimate` reads `hero.toml` and prints what the app will cost per hour and per month, databases included; with `--project` the volumes too. `heroctl deploy` prints the same line before it submits, and `heroctl init -i` while you choose a size.
+
+```bash
+heroctl estimate --project my-project
+```
+
+**What it did cost.** The usage per project and app, the most expensive first. Periods are in UTC:
+
+```bash
+heroctl billing usage                                       # this month
+heroctl billing usage --month 2026-11 --by project,usage_type
+heroctl billing usage --month 2026-11 --csv > november.csv
+heroctl billing usage --month 2026-11 --pdf november.pdf
+heroctl billing invoices                                    # every invoice, with its payment
+heroctl billing invoices download I-2026-0001               # the PDF; --credit-note for the one of a refund
+```
+
+**A budget warns by email** at 80 % and 100 % of a monthly amount. It stops nothing. Without `--project` it is the one of the organisation, which only owners and admins see:
+
+```bash
+heroctl budget set 50
+heroctl budget set 20 --project my-project
+heroctl budget show --project my-project
+heroctl budget rm --project my-project
+```
+
+**Automatic top-up** charges your payment method when the balance gets low. The first payment stores the method; you complete it in the browser:
+
+```bash
+heroctl balance auto-topup setup 25               # prints the checkout link
+heroctl balance auto-topup set --threshold 10     # from now on: 25 euros whenever less than 10 are left
+heroctl balance auto-topup                        # the settings
+heroctl balance auto-topup off                    # keeps the payment method; remove deletes it
+```
+
+### 12. Shell completion
+
+TAB completes commands and flags, and also the names of your projects and apps. Those come from the platform, so you have to be logged in; an app's name needs `--project` first (or a workspace with a project).
+
+```bash
+source <(heroctl completion zsh)      # this shell; bash, fish and powershell work too
+heroctl completion zsh --help         # how to keep it
+```
 
 ## 💻 Developer Guide
 

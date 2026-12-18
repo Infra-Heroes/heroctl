@@ -20,7 +20,7 @@ func costClient(t *testing.T, h http.HandlerFunc) *Client {
 	return New(srv.URL, "auth.test", "id", &auth.Token{AccessToken: "tok", Expiry: time.Now().Add(time.Hour)})
 }
 
-func TestCostRequests(t *testing.T) {
+func TestCostAndOperationRequests(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name string
@@ -42,6 +42,8 @@ func TestCostRequests(t *testing.T) {
 		{"estimate", func(c *Client) error { _, err := c.EstimateCost(ctx, 1, 512, 5); return err }, "GET /api/v1/billing/estimate?memory_mb=512&storage_gb=5&vcpu=1"},
 		{"invoice", func(c *Client) error { _, err := c.GetInvoicePDF(ctx, "tr_1"); return err }, "GET /api/v1/payments/tr_1/invoice.pdf"},
 		{"credit note", func(c *Client) error { _, err := c.GetCreditNotePDF(ctx, "../x"); return err }, "GET /api/v1/payments/..%2Fx/credit-note.pdf"},
+		{"requests", func(c *Client) error { _, err := c.GetDeploymentRequests(ctx, "p1", "web", 7); return err }, "GET /api/v1/projects/p1/deployments/web/requests?days=7"},
+		{"autoscale", func(c *Client) error { _, err := c.SetAutoscale(ctx, "p1", "web", nil); return err }, "PUT /api/v1/projects/p1/deployments/web/autoscale"},
 		{"auto top-up", func(c *Client) error { _, err := c.GetAutoTopup(ctx); return err }, "GET /api/v1/billing/auto-topup"},
 		{"auto top-up setup", func(c *Client) error { _, err := c.SetupAutoTopup(ctx, "25.00"); return err }, "POST /api/v1/billing/auto-topup/setup"},
 		{"auto top-up set", func(c *Client) error { _, err := c.UpdateAutoTopup(ctx, AutoTopupSettings{}); return err }, "PUT /api/v1/billing/auto-topup"},
