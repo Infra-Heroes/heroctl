@@ -2,10 +2,14 @@ package cmd
 
 // initTemplate is one language's source file, Dockerfile and ignore rules.
 type initTemplate struct {
-	port       int
-	source     map[string]string // extra files, name -> content
-	dockerfile string
-	ignore     string
+	port int
+	// fixedServer: the server listens on port and serves /healthz whatever the
+	// environment says (nginx in the static starter). The others read PORT, fall
+	// back to port, and answer the health check on the path in their source.
+	fixedServer bool
+	source      map[string]string // extra files, name -> content
+	dockerfile  string
+	ignore      string
 	// heroToml and readme replace the generic ones when set (the agent starters).
 	heroToml string
 	readme   string
@@ -15,7 +19,8 @@ type initTemplate struct {
 // nothing to pin, and a /healthz the platform's health check can use.
 var initTemplates = map[string]initTemplate{
 	"static": {
-		port: 80,
+		port:        80,
+		fixedServer: true,
 		source: map[string]string{"index.html": `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@NAME@</title></head>
