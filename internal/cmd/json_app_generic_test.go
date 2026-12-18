@@ -14,6 +14,7 @@ import (
 var convertedPaths = []string{
 	"heroctl db destroy", "heroctl db list",
 	"heroctl deployments alerts delete", "heroctl deployments alerts list", "heroctl deployments alerts set",
+	"heroctl deployments autoscale", "heroctl deployments requests",
 	"heroctl deployments console-access", "heroctl deployments delete", "heroctl deployments discard",
 	"heroctl deployments env list", "heroctl deployments env set", "heroctl deployments env unset",
 	"heroctl deployments events", "heroctl deployments metrics", "heroctl deployments promote",
@@ -35,7 +36,7 @@ var convertedPaths = []string{
 func appCases() []jsonCase {
 	var all []jsonCase
 	for _, g := range [][]jsonCase{deploymentCases(), volumeCases(), dbCases(), previewCases(), domainCases(), jobCases(),
-		networkCases(), secretCases(), sandboxCases()} {
+		operationCases(), networkCases(), secretCases(), sandboxCases()} {
 		all = append(all, g...)
 	}
 	return all
@@ -77,8 +78,8 @@ func TestAppJSON_EveryConvertedCommandHasACaseIsMarkedAndDocumentsItsFields(t *t
 		}
 		mustContain(t, p+" help", cmd.Long, "With --json it prints", jsonFailureHelp)
 	}
-	if len(convertedPaths) != 52 {
-		t.Errorf("%d commands, the scope is 52", len(convertedPaths))
+	if len(convertedPaths) != 54 {
+		t.Errorf("%d commands, the scope is 54", len(convertedPaths))
 	}
 }
 

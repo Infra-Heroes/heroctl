@@ -42,7 +42,7 @@ func stubGitHubSecret(t *testing.T, fail error) *githubSecrets {
 func localCases() []jsonCase {
 	return []jsonCase{
 		{
-			name: "validate", root: noDeps(validateCmd), setup: scratchWithToml(webToml), noFail: true,
+			name: "validate", root: validateCmd, setup: scratchWithToml(webToml), noFail: true,
 			keys:   ks("file", "valid", "app_name", "errors"),
 			fields: map[string]any{"file": "hero.toml", "valid": true, "app_name": "web", "errors": []any{}},
 		},

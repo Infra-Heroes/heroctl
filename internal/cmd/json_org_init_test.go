@@ -17,7 +17,7 @@ func TestValidateJSON_AFileWithProblemsIsTheResultAndStillFails(t *testing.T) {
 	if err := os.WriteFile("hero.toml", []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := runUnder(t, t.Context(), validateCmd(), "", "validate", "--json")
+	r := runUnder(t, t.Context(), validateCmd(&Deps{}), "", "validate", "--json")
 	if r.err == nil {
 		t.Fatal("a file with problems must exit non-zero")
 	}
@@ -48,7 +48,7 @@ func TestValidateJSON_AFileThatCannotBeParsedHasNoName(t *testing.T) {
 	if err := os.WriteFile("hero.toml", []byte("[app\nname = "), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := runUnder(t, t.Context(), validateCmd(), "", "validate", "--json")
+	r := runUnder(t, t.Context(), validateCmd(&Deps{}), "", "validate", "--json")
 	if r.err == nil {
 		t.Fatal("exit 0")
 	}
@@ -64,7 +64,7 @@ func TestValidateJSON_AFileThatCannotBeReadHasNoResult(t *testing.T) {
 	t.Chdir(dir)
 	for _, tc := range []struct{ name, arg string }{{"missing", "nothing.toml"}, {"a directory", "."}} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := runUnder(t, t.Context(), validateCmd(), "", "validate", tc.arg, "--json")
+			r := runUnder(t, t.Context(), validateCmd(&Deps{}), "", "validate", tc.arg, "--json")
 			if r.err == nil || r.stdout != "" {
 				t.Fatalf("err = %v, stdout = %q", r.err, r.stdout)
 			}
@@ -77,8 +77,8 @@ func TestValidateJSON_TheTextOfTheErrorsIsUnchanged(t *testing.T) {
 	if err := os.WriteFile("hero.toml", []byte("[app]\nname = \"web\"\nmemroy_mb = 3\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	text := runUnder(t, t.Context(), validateCmd(), "", "validate")
-	asJSON := runUnder(t, t.Context(), validateCmd(), "", "validate", "--json")
+	text := runUnder(t, t.Context(), validateCmd(&Deps{}), "", "validate")
+	asJSON := runUnder(t, t.Context(), validateCmd(&Deps{}), "", "validate", "--json")
 	if text.err == nil || asJSON.err == nil || text.err.Error() != asJSON.err.Error() {
 		t.Errorf("text: %v\njson: %v", text.err, asJSON.err)
 	}

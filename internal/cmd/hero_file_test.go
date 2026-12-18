@@ -35,7 +35,7 @@ func writeHeroToml(t *testing.T, dir, body string) string {
 
 func runValidate(t *testing.T, args ...string) error {
 	t.Helper()
-	return execCmd(t, validateCmd(), args...)
+	return execCmd(t, validateCmd(&Deps{}), args...)
 }
 
 func TestValidateRejectsTheAuditFile(t *testing.T) {
@@ -172,7 +172,7 @@ func TestDeployRejectsABadEnvKeyBeforeBuildOrRequest(t *testing.T) {
 
 func TestValidateWarnsAboutARemovedKeyAndPasses(t *testing.T) {
 	path := writeHeroToml(t, t.TempDir(), "[app]\nname = \"web\"\n\n[deploy]\nhealth_path = \"/\"\npublic = true\n")
-	cmd := validateCmd()
+	cmd := validateCmd(&Deps{})
 	var out, errOut strings.Builder
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)

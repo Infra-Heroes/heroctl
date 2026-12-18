@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -22,6 +21,8 @@ type Deps struct {
 	Client *client.Client
 	// ServerURL is the API address, set even for commands without a login.
 	ServerURL string
+	// login makes the client for a command that runs without one; see ensureClient.
+	login func(*cobra.Command) error
 }
 
 // Execute is the entry point called from main.
@@ -38,10 +39,8 @@ func Execute() {
 
 func newRootCmd() *cobra.Command {
 	var deps Deps
-	var tokenFlag string
-	var approvalFlag string
-	var workspaceFlag string
-	var orgFlag string
+	sess := &session{deps: &deps}
+	deps.login = sess.login
 
 	root := &cobra.Command{
 		Use:   "heroctl",
@@ -64,50 +63,15 @@ func newRootCmd() *cobra.Command {
 			if err := checkJSONSupported(cmd); err != nil {
 				return err
 			}
-			ws, err := activateWorkspace(cmd, workspaceFlag)
-			if err != nil {
+			ws, err := sess.open(cmd)
+			if err != nil || !needsAuth(cmd) {
 				return err
-			}
-			deps.ServerURL = build.ServerURL
-			if ws.Server != "" {
-				deps.ServerURL = ws.Server
-			}
-			if envURL := os.Getenv("HERO_API_URL"); envURL != "" {
-				deps.ServerURL = envURL
-			}
-			if !needsAuth(cmd) {
-				return nil
 			}
 			// The MCP server speaks JSON-RPC on stdio; it has get_* tools for this.
 			if cmd.Name() != "mcp" {
 				warnMaintenance(cmd.Context(), cmd.ErrOrStderr(), deps.ServerURL)
 			}
-
-			var tok *auth.Token
-			// HERO_TOKEN lets an MCP client or CI hand over a token without
-			// putting it on the command line, where every process can read it.
-			if tokenFlag == "" {
-				tokenFlag = os.Getenv("HERO_TOKEN")
-			}
-			if tokenFlag != "" {
-				tok = &auth.Token{
-					AccessToken: tokenFlag,
-					TokenType:   "Bearer",
-					Expiry:      time.Now().Add(365 * 24 * time.Hour),
-				}
-			} else {
-				tok, err = auth.Load()
-				if err != nil {
-					return err
-				}
-			}
-			deps.Token = tok
-			deps.Client = client.New(deps.ServerURL, build.AuthDomain, build.ClientID, tok)
-			if approvalFlag == "" {
-				approvalFlag = os.Getenv("HERO_APPROVAL")
-			}
-			deps.Client.SetApproval(approvalFlag)
-			return selectOrg(cmd.Context(), deps.Client, orgFlag, ws.Org)
+			return sess.connect(cmd, ws)
 		},
 	}
 
@@ -147,16 +111,17 @@ func newRootCmd() *cobra.Command {
 		teamsCmd(&deps),
 		tuiCmd(&deps),
 		versionCmd(),
-		validateCmd(),
+		validateCmd(&deps),
 		initCmd(&deps),
 		workspaceCmd(),
 	)
 
-	root.PersistentFlags().StringVar(&tokenFlag, "token", "", "Authenticate using a personal access token (or set HERO_TOKEN)")
-	root.PersistentFlags().StringVar(&approvalFlag, "approval", "", "Send this approval id with the request, after a person approved it (or set HERO_APPROVAL)")
-	root.PersistentFlags().StringVar(&orgFlag, "org", "", "Organisation to act in, by name or id, when you belong to several (or set HERO_ORG)")
-	root.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
+	root.PersistentFlags().StringVar(&sess.token, "token", "", "Authenticate using a personal access token (or set HERO_TOKEN)")
+	root.PersistentFlags().StringVar(&sess.approval, "approval", "", "Send this approval id with the request, after a person approved it (or set HERO_APPROVAL)")
+	root.PersistentFlags().StringVar(&sess.org, "org", "", "Organisation to act in, by name or id, when you belong to several (or set HERO_ORG)")
+	root.PersistentFlags().StringVar(&sess.workspace, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
+	registerCompletions(root, &deps)
 	addJSONFlag(root)
 	applyJSONExceptions(root)
 	root.Long = root.Short + "\n\n" + jsonHelp()
