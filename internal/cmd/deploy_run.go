@@ -20,8 +20,8 @@ import (
 
 // deployOptions are the flags of heroctl deploy.
 type deployOptions struct {
-	projectName, imageRef, preview, ttl string
-	stage, yes                          bool
+	projectName, imageRef string
+	stage, yes            bool
 	// dryRun only shows what the deploy would change.
 	dryRun bool
 	// timeout is how long to wait for the deployment to become ready.
@@ -135,8 +135,7 @@ func deployRequest(cfg *toml.HeroConfig, image string, volumes []client.VolumeAt
 	}
 }
 
-// loadDeployConfig parses and checks hero.toml and applies --preview and
-// --ttl to it.
+// loadDeployConfig parses and checks hero.toml.
 func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.EgressRule, error) {
 	if strings.ContainsAny(o.imageRef, " \t\r\n") {
 		return nil, nil, fmt.Errorf("--image %q must not contain whitespace", o.imageRef)
@@ -152,36 +151,6 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 	if err != nil {
 		return nil, nil, err
 	}
-	if o.stage && o.preview != "" {
-		return nil, nil, fmt.Errorf("--stage and --preview do not go together: a preview is a separate app already")
-	}
-	if o.ttl != "" && o.preview == "" {
-		return nil, nil, fmt.Errorf("--ttl applies to a preview only (--preview NAME)")
-	}
-	if o.preview != "" {
-		notes, err := applyPreview(heroCfg, o.preview)
-		if err != nil {
-			return nil, nil, err
-		}
-		if o.ttl != "" {
-			until, err := previewExpiry(o.ttl, time.Now())
-			if err != nil {
-				return nil, nil, err
-			}
-			heroCfg.Labels[labelExpiresAt] = strconv.FormatInt(until.Unix(), 10)
-			fmt.Fprintf(os.Stderr, "Preview: stops automatically at %s\n", until.Local().Format("2006-01-02 15:04"))
-		}
-		for _, n := range notes {
-			fmt.Fprintf(os.Stderr, "Preview: %s\n", n)
-		}
-	}
-	if o.preview != "" && heroCfg.Network != nil {
-		// A preview shares the project with the real app; it must not
-		// rewrite the project's outbound list.
-		fmt.Fprintf(os.Stderr, "Preview: [network] is left out; the project's list stays as it is\n")
-		heroCfg.Network = nil
-	}
-
 	if len(heroCfg.App.CustomDomains) > 0 {
 		if heroCfg.Labels == nil {
 			heroCfg.Labels = make(map[string]string)

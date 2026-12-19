@@ -5,7 +5,7 @@ import (
 	"github.com/Infra-Heroes/heroctl/internal/managed"
 )
 
-// The JSON results of db list, db destroy and preview delete. Built field by field:
+// The JSON results of db list and db destroy. Built field by field:
 // a client.Deployment carries the environment, which holds the database password.
 
 // databaseJSON is one managed database of db list.
@@ -52,16 +52,4 @@ func newDatabaseDestroyed(database, project string, r destroyReport) databaseDes
 		Database: database, Project: project, DeploymentDeleted: true, Volume: r.Volume, VolumeDeleted: r.VolumeDeleted,
 		SecretsDeleted: append([]string{}, r.SecretsDeleted...), Warnings: append([]string{}, r.Warnings...),
 	}
-}
-
-// previewDeletedJSON is the result of preview delete.
-type previewDeletedJSON struct {
-	AppName          string   `json:"app_name"`
-	Project          string   `json:"project"`
-	Existed          bool     `json:"existed"`
-	Deleted          bool     `json:"deleted"`
-	DatabasesDeleted []string `json:"databases_deleted"`
-	DatabasesLeft    []string `json:"databases_left"`
-	// Error is set only when the command failed after it had deleted something.
-	Error *string `json:"error,omitempty"`
 }

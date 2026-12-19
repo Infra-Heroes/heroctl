@@ -163,11 +163,9 @@ func TestInitWithProjectTargetsItAndKeepsTheAppName(t *testing.T) {
 			if strings.Contains(readFile(t, filepath.Join(dir, "hero.toml")), "playground") {
 				t.Error("the project leaked into hero.toml")
 			}
-			for _, wf := range []string{"deploy.yml", "preview.yml"} {
-				y := readFile(t, filepath.Join(dir, ".github", "workflows", wf))
-				if !strings.Contains(y, "project: playground\n") || strings.Contains(y, "project: my-app") {
-					t.Errorf("%s does not target playground:\n%s", wf, y)
-				}
+			y := readFile(t, filepath.Join(dir, ".github", "workflows", "deploy.yml"))
+			if !strings.Contains(y, "project: playground\n") || strings.Contains(y, "project: my-app") {
+				t.Errorf("deploy.yml does not target playground:\n%s", y)
 			}
 			readme := readFile(t, filepath.Join(dir, "README.md"))
 			for _, want := range []string{
@@ -209,10 +207,10 @@ func TestInitWithoutProjectWritesNoWorkflows(t *testing.T) {
 			t.Errorf("%s does not explain <project>", name)
 		}
 	}
-	if !strings.Contains(readme, "heroctl ci github --project <project> --preview") {
+	if !strings.Contains(readme, "heroctl ci github --project <project>") {
 		t.Error("README lacks the CI generator command")
 	}
-	if strings.Contains(readme, "my-app --preview") || strings.Contains(readme, "--project my-app") {
+	if strings.Contains(readme, "--project my-app") {
 		t.Error("the app name is used as the project")
 	}
 	noPlaceholders(t, dir)
@@ -237,7 +235,7 @@ func TestInitWithoutProjectLeavesExistingWorkflowsAlone(t *testing.T) {
 	if err := os.MkdirAll(wf, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"deploy.yml", "preview.yml"} {
+	for _, f := range []string{"deploy.yml", "mine.yml"} {
 		if err := os.WriteFile(filepath.Join(wf, f), []byte("mine"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -245,7 +243,7 @@ func TestInitWithoutProjectLeavesExistingWorkflowsAlone(t *testing.T) {
 	if _, err := runInit(t, dir, "--no-git"); err != nil {
 		t.Fatalf("existing workflows must not count as clashes without a project: %v", err)
 	}
-	for _, f := range []string{"deploy.yml", "preview.yml"} {
+	for _, f := range []string{"deploy.yml", "mine.yml"} {
 		if got := readFile(t, filepath.Join(wf, f)); got != "mine" {
 			t.Errorf("%s was changed: %q", f, got)
 		}

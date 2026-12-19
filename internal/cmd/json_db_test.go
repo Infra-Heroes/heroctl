@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// --json on db and preview delete.
+// --json on db.
 
 var dbDeployments = []map[string]any{
 	{"id": "dep-app", "app_name": "shop", "status": "running", "image": "api/x/app:1"},
@@ -104,78 +104,4 @@ func TestDBDestroyJSON_ANameThatIsNoDatabaseChangesNothing(t *testing.T) {
 		t.Errorf("err = %v, stdout = %q", r.err, r.stdout)
 	}
 	sameRequests(t, "changes", api.changes(), nil)
-}
-
-// ── preview delete ───────────────────────────────────────────────────────────
-
-func previewSetup(t *testing.T, a *appAPI) {
-	t.Helper()
-	writeToml(t, shopTOML)
-	a.on("GET "+projPath+"/deployments", []map[string]any{
-		{"id": "dep-p", "app_name": "shop-pr-7", "status": "running"},
-		{"id": "dep-pdb", "app_name": "shop-pr-7-db", "labels": map[string]string{"hero-managed-db": "postgres", "hero-db-for": "shop-pr-7"}},
-		{"id": "dep-real", "app_name": "shop", "status": "running"},
-	})
-	a.on("DELETE "+projPath+"/deployments/shop-pr-7", nil)
-	a.on("DELETE "+projPath+"/deployments/shop-pr-7-db", nil)
-	a.on("GET "+projPath+"/volumes", []map[string]any{})
-	a.on("DELETE "+projPath+"/secrets/SHOP_PR_7_DB_PASSWORD", nil)
-	a.on("DELETE "+projPath+"/secrets/SHOP_PR_7_DB_URL", nil)
-}
-
-var previewKeys = ks("app_name", "project", "existed", "deleted", "databases_deleted", "databases_left")
-
-func previewCases() []jsonCase {
-	return []jsonCase{{
-		name: "preview delete", root: previewCmd, args: []string{"delete", "pr-7", "--project", "app"},
-		setup: previewSetup, keys: previewKeys,
-		fields: map[string]any{"app_name": "shop-pr-7", "project": "app", "existed": true, "deleted": true,
-			"databases_deleted": []any{"shop-pr-7-db"}, "databases_left": []any{}},
-		changes: []string{"DELETE " + projPath + "/deployments/shop-pr-7", "DELETE " + projPath + "/deployments/shop-pr-7-db",
-			"DELETE " + projPath + "/secrets/SHOP_PR_7_DB_PASSWORD", "DELETE " + projPath + "/secrets/SHOP_PR_7_DB_URL"},
-	}}
-}
-
-func TestPreviewDeleteJSON_APreviewThatIsGoneIsNotExistedAndNotDeleted(t *testing.T) {
-	api := newAppAPI(t)
-	previewSetup(t, api)
-	api.on("GET "+projPath+"/deployments", []map[string]any{{"id": "dep-real", "app_name": "shop"}})
-	r := api.run(t, previewCmd, "", "delete", "pr-7", "--project", "app", "--json")
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
-	m := jsonObject(t, r.stdout)
-	hasKeys(t, m, previewKeys...)
-	hasFields(t, m, map[string]any{"app_name": "shop-pr-7", "existed": false, "deleted": false, "databases_deleted": []any{}, "databases_left": []any{}})
-	mustContain(t, "stderr", r.stderr, "Preview shop-pr-7 does not exist, nothing to delete.")
-	sameRequests(t, "changes", api.changes(), nil)
-}
-
-func TestPreviewDeleteJSON_ADatabaseLeftIsAResultWithTheErrorAndExit1(t *testing.T) {
-	api := newAppAPI(t)
-	previewSetup(t, api)
-	api.routes["DELETE "+projPath+"/deployments/shop-pr-7-db"] = appRoute{status: http.StatusForbidden, body: map[string]any{"error": "needs scope all"}}
-	r := api.run(t, previewCmd, "", "delete", "pr-7", "--project", "app", "--json")
-	if r.err == nil {
-		t.Fatal("a database that is left must fail")
-	}
-	m := jsonObject(t, r.stdout)
-	hasKeys(t, m, append(append([]string{}, previewKeys...), "error")...)
-	hasFields(t, m, map[string]any{"app_name": "shop-pr-7", "project": "app", "existed": true, "deleted": true,
-		"databases_deleted": []any{}, "databases_left": []any{"shop-pr-7-db"}})
-	if e, _ := m["error"].(string); e != r.err.Error() || !strings.Contains(e, "shop-pr-7-db") {
-		t.Errorf("error = %q, the command's error is %q", e, r.err)
-	}
-	mustContain(t, "stderr", r.stderr, "Database shop-pr-7-db was not deleted: ", "Preview shop-pr-7 deleted.")
-	mustNotContain(t, "stdout", r.stdout, "Preview shop-pr-7 deleted")
-}
-
-func TestPreviewDeleteJSON_TheAppFailingIsNoResult(t *testing.T) {
-	api := newAppAPI(t)
-	previewSetup(t, api)
-	api.routes["DELETE "+projPath+"/deployments/shop-pr-7"] = appRoute{status: http.StatusInternalServerError, body: map[string]any{"error": "boom"}}
-	r := api.run(t, previewCmd, "", "delete", "pr-7", "--project", "app", "--json")
-	if r.err == nil || r.stdout != "" {
-		t.Errorf("err = %v, stdout = %q", r.err, r.stdout)
-	}
 }

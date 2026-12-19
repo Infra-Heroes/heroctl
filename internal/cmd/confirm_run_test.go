@@ -264,14 +264,3 @@ func TestAgentsKill_ShowsTheQuestionOnce(t *testing.T) {
 		t.Errorf("[y/N] shown %d times: %q", n, r.stderr)
 	}
 }
-
-// preview delete is run by CI when a pull request closes, so it never asks.
-func TestConfirm_PreviewDeleteStaysWithoutAQuestion(t *testing.T) {
-	srv := httptest.NewServer(http.NotFoundHandler())
-	defer srv.Close()
-	c := previewDeleteCmd(newTestDeps(srv))
-	if c.Flags().Lookup("yes") != nil {
-		t.Error("preview delete must not take --yes: CI runs it without")
-	}
-	mustContain(t, "Long", c.Long, "does not ask for confirmation, because CI runs it when a pull request closes")
-}

@@ -98,7 +98,7 @@ func TestInitJSON_ProgressGoesToStderrAndTheFilesAreListed(t *testing.T) {
 	}
 	m := jsonObject(t, r.stdout)
 	files, _ := m["files"].([]any)
-	want := []string{".dockerignore", ".github/workflows/deploy.yml", ".github/workflows/preview.yml", ".gitignore", ".pre-commit-config.yaml",
+	want := []string{".dockerignore", ".github/workflows/deploy.yml", ".gitignore", ".pre-commit-config.yaml",
 		"Dockerfile", "README.md", "go.mod", "hero.toml", "main.go"}
 	if len(files) != len(want) {
 		t.Fatalf("files = %v", files)
@@ -170,7 +170,7 @@ func TestInitJSON_AFailureAfterSomeFilesKeepsTheResult(t *testing.T) {
 	hasKeys(t, m, "name", "lang", "directory", "project", "files", "git_initialized", "error")
 	hasFields(t, m, map[string]any{"git_initialized": false, "project": "app"})
 	files, _ := m["files"].([]any)
-	want := []any{".dockerignore", ".github/workflows/deploy.yml", ".github/workflows/preview.yml", ".gitignore", ".pre-commit-config.yaml"}
+	want := []any{".dockerignore", ".github/workflows/deploy.yml", ".gitignore", ".pre-commit-config.yaml"}
 	if len(files) != len(want) {
 		t.Fatalf("files = %v, want %v", files, want)
 	}

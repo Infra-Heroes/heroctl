@@ -23,7 +23,6 @@ var convertedPaths = []string{
 	"heroctl domains challenge", "heroctl domains list", "heroctl domains verify",
 	"heroctl jobs list", "heroctl jobs run", "heroctl jobs runs",
 	"heroctl network add", "heroctl network remove", "heroctl network set", "heroctl network show",
-	"heroctl preview delete",
 	"heroctl sandbox create", "heroctl sandbox delete", "heroctl sandbox list", "heroctl sandbox reset",
 	"heroctl sandbox start", "heroctl sandbox stop",
 	"heroctl secrets delete", "heroctl secrets list", "heroctl secrets set",
@@ -35,7 +34,7 @@ var convertedPaths = []string{
 
 func appCases() []jsonCase {
 	var all []jsonCase
-	for _, g := range [][]jsonCase{deploymentCases(), volumeCases(), dbCases(), previewCases(), domainCases(), jobCases(),
+	for _, g := range [][]jsonCase{deploymentCases(), volumeCases(), dbCases(), domainCases(), jobCases(),
 		operationCases(), networkCases(), secretCases(), sandboxCases()} {
 		all = append(all, g...)
 	}
@@ -78,8 +77,8 @@ func TestAppJSON_EveryConvertedCommandHasACaseIsMarkedAndDocumentsItsFields(t *t
 		}
 		mustContain(t, p+" help", cmd.Long, "With --json it prints", jsonFailureHelp)
 	}
-	if len(convertedPaths) != 54 {
-		t.Errorf("%d commands, the scope is 54", len(convertedPaths))
+	if len(convertedPaths) != 53 {
+		t.Errorf("%d commands, the scope is 53", len(convertedPaths))
 	}
 }
 
@@ -119,7 +118,7 @@ func TestAppJSON_AFailingCallBeforeAnythingChangedHasNoOutput(t *testing.T) {
 
 func TestAppJSON_AChangeThatFailsHasNoResult(t *testing.T) {
 	for _, c := range appCases() {
-		if len(c.changes) == 0 || c.name == "preview delete" || strings.HasPrefix(c.name, "db destroy") {
+		if len(c.changes) == 0 || strings.HasPrefix(c.name, "db destroy") {
 			// A change that fails after something was deleted is tested on its own.
 			continue
 		}
