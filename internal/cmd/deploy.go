@@ -64,7 +64,7 @@ func detectContainerEngine() (string, error) {
 func deployCmd(deps *Deps) *cobra.Command {
 	var projectName, imageRef, preview, ttl string
 	var timeout time.Duration
-	var stage bool
+	var stage, dryRun bool
 	var yes bool
 
 	cmd := &cobra.Command{
@@ -100,6 +100,19 @@ A hero.toml with volumes stops the running version first, which takes the app of
 for a short while, so deploy asks first. Without a terminal, and with --json, it does
 not ask: it stops before anything is built or submitted unless --yes is given.
 
+With --dry-run nothing is built, submitted or changed. deploy compares hero.toml with
+what runs and shows what would be added, changed and removed (size, variables, domains,
+databases, volumes, jobs, network) and the price before and after. Values of variables
+are never shown. It exits non-zero when the deploy would stop, for example on a missing
+secret or volume.
+
+  heroctl deploy --project p --dry-run
+
+With --json --dry-run the result is one object: app_name, project, action (create or
+update), changes (op: add, change or remove; what, from, to), notes, problems and cost
+(from_min, from_max, to_min and to_max, each ending in _micro_eur_month; null if the
+price could not be read). It is written even when there are problems.
+
 With --json the result is one object, written once the deployment was submitted:
 
   deployment_id, app_name, project, project_id
@@ -130,7 +143,7 @@ real one: for the duration of a pull request. See "heroctl preview --help".
 
   heroctl deploy --project p --preview pr-12`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDeploy(cmd, deps, deployOptions{projectName, imageRef, preview, ttl, stage, yes, timeout})
+			return runDeploy(cmd, deps, deployOptions{projectName: projectName, imageRef: imageRef, preview: preview, ttl: ttl, stage: stage, yes: yes, dryRun: dryRun, timeout: timeout})
 		},
 	}
 
@@ -141,6 +154,7 @@ real one: for the duration of a pull request. See "heroctl preview --help".
 	cmd.Flags().StringVar(&preview, "preview", "", "Deploy as a preview named <app>-<name> (for example pr-12): no custom domains or volumes, own databases, scale to zero")
 	cmd.Flags().StringVar(&imageRef, "image", "", "Deploy this existing image instead of building one (no Docker needed)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (a hero.toml with volumes asks first; needed without a terminal and with --json)")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Show what the deploy would change, and what it would cost; nothing is built or submitted")
 	_ = cmd.MarkFlagRequired("project")
 
 	return markJSON(cmd)

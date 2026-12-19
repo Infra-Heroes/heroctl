@@ -22,6 +22,8 @@ import (
 type deployOptions struct {
 	projectName, imageRef, preview, ttl string
 	stage, yes                          bool
+	// dryRun only shows what the deploy would change.
+	dryRun bool
 	// timeout is how long to wait for the deployment to become ready.
 	timeout time.Duration
 }
@@ -41,6 +43,9 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	heroCfg, netRules, err := loadDeployConfig(cmd.ErrOrStderr(), o)
 	if err != nil {
 		return err
+	}
+	if o.dryRun {
+		return runDryRun(cmd, deps, o, heroCfg, netRules)
 	}
 	// A deploy with volumes stops the running version first and needs a yes. If
 	// nobody can be asked, say so now, before anything is built or submitted.
@@ -83,37 +88,11 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	}
 
 	// 10. Create deployment.
-	scope := "public"
-	if heroCfg.Deploy.Private {
-		scope = "internal"
-	}
-	healthCheckType := heroCfg.Deploy.HealthCheckType
-	if healthCheckType == "" {
-		healthCheckType = "http"
-	}
 	if line := deployCostLine(ctx, deps, project.ID, heroCfg); line != "" {
 		_, _ = fmt.Fprintln(out, line)
 	}
 	_, _ = fmt.Fprintf(out, "Deploying to project %q (ID: %s)...\n", project.Name, project.ID)
-	deployment, err := deps.Client.CreateDeployment(ctx, project.ID, client.CreateDeploymentRequest{
-		AppName:         heroCfg.App.Name,
-		Image:           image,
-		CPU:             heroCfg.Deploy.CPU,
-		MemoryMB:        heroCfg.Deploy.MemoryMB,
-		Port:            heroCfg.Deploy.Port,
-		Env:             heroCfg.Env,
-		Labels:          heroCfg.Labels,
-		HealthPath:      heroCfg.Deploy.HealthPath,
-		ScaleToZero:     heroCfg.Deploy.ScaleToZero,
-		ServiceScope:    scope,
-		HealthCheckType: healthCheckType,
-		HealthCheckPort: heroCfg.Deploy.HealthCheckPort,
-		Volumes:         volumeAttachments,
-		MinReplicas:     heroCfg.Deploy.MinReplicas,
-		MaxReplicas:     heroCfg.Deploy.MaxReplicas,
-		VerifyDomains:   heroCfg.App.VerifyDomains,
-		Staged:          o.stage,
-	})
+	deployment, err := deps.Client.CreateDeployment(ctx, project.ID, deployRequest(heroCfg, image, volumeAttachments, o.stage))
 	if err != nil {
 		return deploymentError(err, o.projectName)
 	}
@@ -127,6 +106,33 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	}
 
 	return waitHealthy(cmd, deps, project, heroCfg, deployment, image, o)
+}
+
+// deployRequest is what a deploy of cfg submits.
+func deployRequest(cfg *toml.HeroConfig, image string, volumes []client.VolumeAttachment, staged bool) client.CreateDeploymentRequest {
+	scope := "public"
+	if cfg.Deploy.Private {
+		scope = "internal"
+	}
+	return client.CreateDeploymentRequest{
+		AppName:         cfg.App.Name,
+		Image:           image,
+		CPU:             cfg.Deploy.CPU,
+		MemoryMB:        cfg.Deploy.MemoryMB,
+		Port:            cfg.Deploy.Port,
+		Env:             cfg.Env,
+		Labels:          cfg.Labels,
+		HealthPath:      cfg.Deploy.HealthPath,
+		ScaleToZero:     cfg.Deploy.ScaleToZero,
+		ServiceScope:    scope,
+		HealthCheckType: firstNonEmpty(cfg.Deploy.HealthCheckType, "http"),
+		HealthCheckPort: cfg.Deploy.HealthCheckPort,
+		Volumes:         volumes,
+		MinReplicas:     cfg.Deploy.MinReplicas,
+		MaxReplicas:     cfg.Deploy.MaxReplicas,
+		VerifyDomains:   cfg.App.VerifyDomains,
+		Staged:          staged,
+	}
 }
 
 // loadDeployConfig parses and checks hero.toml and applies --preview and
@@ -147,10 +153,10 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 		return nil, nil, err
 	}
 	if o.stage && o.preview != "" {
-		return nil, nil, fmt.Errorf("--stage and --preview do not go together: a o.preview is a separate app already")
+		return nil, nil, fmt.Errorf("--stage and --preview do not go together: a preview is a separate app already")
 	}
 	if o.ttl != "" && o.preview == "" {
-		return nil, nil, fmt.Errorf("--ttl applies to a o.preview only (--preview NAME)")
+		return nil, nil, fmt.Errorf("--ttl applies to a preview only (--preview NAME)")
 	}
 	if o.preview != "" {
 		notes, err := applyPreview(heroCfg, o.preview)
@@ -170,7 +176,7 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 		}
 	}
 	if o.preview != "" && heroCfg.Network != nil {
-		// A o.preview shares the project with the real app; it must not
+		// A preview shares the project with the real app; it must not
 		// rewrite the project's outbound list.
 		fmt.Fprintf(os.Stderr, "Preview: [network] is left out; the project's list stays as it is\n")
 		heroCfg.Network = nil
@@ -180,7 +186,7 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 		if heroCfg.Labels == nil {
 			heroCfg.Labels = make(map[string]string)
 		}
-		heroCfg.Labels["hero-custom-domains"] = strings.Join(heroCfg.App.CustomDomains, ",")
+		heroCfg.Labels[labelCustomDomains] = strings.Join(heroCfg.App.CustomDomains, ",")
 		for _, d := range heroCfg.App.CustomDomains {
 			if isApex(d) {
 				_, _ = fmt.Fprintf(w, "Warning: %s is a bare domain; it cannot be a CNAME to %s. Use a subdomain such as www.%s.\n", d, IngressHost, d)
@@ -189,6 +195,24 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 	}
 
 	return heroCfg, netRules, nil
+}
+
+// registryHost is where images are pushed: hero-api proxies /v2/, so it is the API's
+// host, not the registry behind it.
+func registryHost() string {
+	serverURL := firstNonEmpty(os.Getenv("HERO_API_URL"), build.ServerURL)
+	return strings.TrimPrefix(strings.TrimPrefix(serverURL, "https://"), "http://")
+}
+
+// builtImage is the reference an image built here gets,
+// {registry}/{org}/{project}:{tag}: the tag is the short git commit, or the time outside
+// of a repository.
+func builtImage(ctx context.Context, orgName, projectName string) string {
+	tag := strconv.FormatInt(time.Now().Unix(), 10)
+	if out, err := exec.CommandContext(ctx, "git", "rev-parse", "--short", "HEAD").Output(); err == nil {
+		tag = strings.TrimSpace(string(out))
+	}
+	return fmt.Sprintf("%s/%s/%s:%s", registryHost(), orgName, projectName, tag)
 }
 
 // deployImage builds, logs in and pushes the image of the current
@@ -204,23 +228,9 @@ func deployImage(ctx context.Context, out io.Writer, deps *Deps, imageRef, orgNa
 			return "", err
 		}
 
-		// hero-api proxies /v2/, so push to the API host, not the backend registry.
-		serverURL := build.ServerURL
-		if envURL := os.Getenv("HERO_API_URL"); envURL != "" {
-			serverURL = envURL
-		}
-		registry := strings.TrimPrefix(strings.TrimPrefix(serverURL, "https://"), "http://")
-
-		// 4. Determine the image tag: short git SHA if available, otherwise timestamp.
-		var imageTag string
-		if gitOut, err := exec.CommandContext(ctx, "git", "rev-parse", "--short", "HEAD").Output(); err == nil {
-			imageTag = strings.TrimSpace(string(gitOut))
-		} else {
-			imageTag = fmt.Sprintf("%d", time.Now().Unix())
-		}
-
-		// 5-7. Build, log in, push: {registry}/{orgName}/{o.projectName}:{imageTag}
-		image = fmt.Sprintf("%s/%s/%s:%s", registry, orgName, projectName, imageTag)
+		// Build, log in, push.
+		image = builtImage(ctx, orgName, projectName)
+		registry := registryHost()
 		login := func() error {
 			creds, err := deps.Client.RegistryCredentials(ctx)
 			if err != nil {
@@ -244,6 +254,24 @@ func deployImage(ctx context.Context, out io.Writer, deps *Deps, imageRef, orgNa
 	return image, nil
 }
 
+// databaseSpecs are the checked [[databases]] of hero.toml, in their order.
+func databaseSpecs(cfg *toml.HeroConfig) ([]managed.Spec, error) {
+	specs := make([]managed.Spec, len(cfg.Databases))
+	for i, d := range cfg.Databases {
+		specs[i] = managed.Spec{Name: d.Name, Engine: d.Engine, Version: d.VersionString(), SizeGB: d.SizeGB, Env: d.Env}
+	}
+	specs, err := managed.Validate(cfg.App.Name, specs)
+	if err != nil {
+		return nil, fmt.Errorf("hero.toml: %w", err)
+	}
+	for _, sp := range specs {
+		if _, taken := cfg.Env[sp.Env]; taken {
+			return nil, fmt.Errorf("hero.toml: [env] already sets %s, which database %q would receive its URL as; rename one of them (database env = \"...\")", sp.Env, sp.Name)
+		}
+	}
+	return specs, nil
+}
+
 // provisionDatabases makes sure the managed databases declared in hero.toml
 // exist and are healthy, and hands the app their connection URLs. A database
 // that already exists is left alone.
@@ -252,18 +280,9 @@ func provisionDatabases(ctx context.Context, out io.Writer, deps *Deps, projectI
 	// healthy, and hand the app their connection URLs. A database that already
 	// exists is left alone, so an app deploy never restarts it.
 	if len(heroCfg.Databases) > 0 {
-		specs := make([]managed.Spec, len(heroCfg.Databases))
-		for i, d := range heroCfg.Databases {
-			specs[i] = managed.Spec{Name: d.Name, Engine: d.Engine, Version: d.VersionString(), SizeGB: d.SizeGB, Env: d.Env}
-		}
-		specs, err := managed.Validate(heroCfg.App.Name, specs)
+		specs, err := databaseSpecs(heroCfg)
 		if err != nil {
-			return fmt.Errorf("hero.toml: %w", err)
-		}
-		for _, sp := range specs {
-			if _, taken := heroCfg.Env[sp.Env]; taken {
-				return fmt.Errorf("hero.toml: [env] already sets %s, which database %q would receive its URL as; rename one of them (database env = \"...\")", sp.Env, sp.Name)
-			}
+			return err
 		}
 		results, err := managed.Provision(ctx, deps.Client, projectID, heroCfg.App.Name, specs, managed.Options{
 			Out: func(format string, a ...any) { _, _ = fmt.Fprintf(out, format, a...) },

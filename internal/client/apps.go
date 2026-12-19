@@ -169,6 +169,8 @@ func (s *ServingField) UnmarshalJSON(b []byte) error {
 type DeploymentDetail struct {
 	Deployment
 	Serving ServingField `json:"serving"`
+	// ScaleToZero says whether the app may sleep; nil from an older API.
+	ScaleToZero *bool `json:"scale_to_zero,omitempty"`
 	// LatestAttempt is the newest real attempt when it is not the serving one.
 	LatestAttempt *DeploymentAttempt `json:"latest_attempt,omitempty"`
 	// Staged is the version waiting beside production.

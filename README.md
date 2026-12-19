@@ -114,6 +114,19 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
    `heroctl logs`, `deployments rollback` and the other commands take `--token` as well.
    Keys in `hero.toml` that heroctl does not know (for example `port` under `[app]` instead of `[deploy]`) and invalid values are errors, not warnings: `deploy` refuses the file before the build, with the same messages as `heroctl validate`.
 
+   **Look first.** `heroctl deploy --project my-project --dry-run` builds and submits nothing. It compares `hero.toml` with what runs and shows what would be added, changed and removed, and the price before and after:
+
+   ```
+   web in project my-project would be updated:
+     ~ memory             512 MB -> 1024 MB
+     + variable LOG_LEVEL
+     + job nightly        0 3 * * * UTC
+
+   Cost: 6.57 EUR -> 9.86 EUR per month while it runs
+   ```
+
+   It shows the names of variables, never their values, and exits non-zero when the deploy would stop, for example on a missing secret or volume. `--json` gives the same for a pipeline.
+
    **What `deploy` waits for.** Right after the submission `deploy` prints the deployment ID, then waits for *that* deployment (never merely "the app") and prints a line whenever its readiness changes:
 
    ```
@@ -670,7 +683,18 @@ heroctl balance auto-topup                        # the settings
 heroctl balance auto-topup off                    # keeps the payment method; remove deletes it
 ```
 
-### 12. Shell completion
+### 12. Everything at a glance
+
+```bash
+heroctl status                                # all apps of all projects, the balance and how long it lasts
+heroctl top                                   # live CPU and memory of every running app; Ctrl-C ends
+heroctl top --project my-project --once       # one table, for a script
+heroctl open my-app --project my-project      # the app in the browser; --console for its page in the console
+```
+
+`status` marks what needs a look with `!`, such as an app whose newest deploy failed. `open` prints the address instead with `--print` and when there is no terminal. These commands only read.
+
+### 13. Shell completion
 
 TAB completes commands and flags, and also the names of your projects and apps. Those come from the platform, so you have to be logged in; an app's name needs `--project` first (or a workspace with a project).
 
