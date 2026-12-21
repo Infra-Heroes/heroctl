@@ -42,7 +42,10 @@ steps:
     image: golang:1.27-alpine
     commands:
       - apk add --no-cache git build-base
-      - go test -v ./...
+      - go test -v -coverprofile=coverage.out ./...
+      # Coverage may not drop below the level it had when the gate came in;
+      # raise MIN when it grows. $$3 is escaped so Woodpecker leaves it alone.
+      - go tool cover -func=coverage.out | awk -v MIN=89 '/^total:/ { sub("%", "", $$3); print "coverage " $$3 "% (minimum " MIN "%)"; if ($$3 + 0 < MIN) exit 1 }'
 
   # Explicit order: in Woodpecker's DAG mode a step without depends_on starts
   # at once. Without these lines release ran before build and v1.23.0/v1.24.0
