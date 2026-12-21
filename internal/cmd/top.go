@@ -184,7 +184,7 @@ func printTop(w io.Writer, rows []topRow) error {
 func usageBar(percent float64) string {
 	const width = 10
 	n := min(max(int(percent/100*width+0.5), 0), width)
-	return strings.Repeat("M-bM-^VM-^H", n) + strings.Repeat("M-bM-^VM-^Q", width-n)
+	return strings.Repeat("█", n) + strings.Repeat("░", width-n)
 }
 
 // watchTop redraws the table until ctx ends. A reading that fails is shown and tried

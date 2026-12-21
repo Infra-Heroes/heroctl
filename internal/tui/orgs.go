@@ -109,7 +109,7 @@ func (m Model) viewOrgs(b *strings.Builder) {
 			line += okStyle.Render("  in use")
 		}
 		if i == m.orgs.cursor {
-			line = selStyle.Render("M-bM-^@M-: "+fmt.Sprintf("%-24s %-8s", o.Name, o.Role)) + strings.TrimPrefix(line, fmt.Sprintf("%-24s %-8s", o.Name, o.Role))
+			line = selStyle.Render("› "+fmt.Sprintf("%-24s %-8s", o.Name, o.Role)) + strings.TrimPrefix(line, fmt.Sprintf("%-24s %-8s", o.Name, o.Role))
 		} else {
 			line = "  " + line
 		}

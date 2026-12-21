@@ -134,7 +134,7 @@ func TestTopShowsEachRunningAppOnceTheBusiestFirst(t *testing.T) {
 			}
 		}
 		// 80 % over two instances is 40 % each; 512 MiB of 2 x 512 MB is half.
-		wantText(t, out, "40.0 %", "512.0 MiB", "1.0 GiB", "M-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^QM-bM-^VM-^QM-bM-^VM-^QM-bM-^VM-^QM-bM-^VM-^Q")
+		wantText(t, out, "40.0 %", "512.0 MiB", "1.0 GiB", "█████░░░░░")
 	}
 }
 
