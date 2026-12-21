@@ -3,6 +3,39 @@
 Merged pull requests, grouped by week and kind. Written once a week by the changelog job
 (repository ci-images); edit by hand only to add what a title does not say.
 
+## 2026-W51 (2026-12-14 to 2026-12-20)
+
+### Breaking changes
+
+- validate: Entfernter Schluessel public ist eine Warnung, kein Fehler ([#152](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/152))
+
+### Features
+
+- deployments: Eine Zeile je App, was bedient, verifizierbarer Rollback ([#141](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/141))
+- validate: Hero.toml streng pruefen, gleiche Regeln fuer validate und deploy ([#142](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/142))
+- deployments: Delete fragt nach, --yes fuer Skripte ([#143](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/143))
+- json: --json fuer deploy und den Deployment-Ablauf, CLI-Schnellstart ([#146](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/146))
+- confirm: Eine Nachfrage-Regel fuer alle loeschenden Befehle, Ausnahmen fuer --json ([#147](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/147))
+- json: --json fuer deployments, volumes, db, domains, jobs, network, preview, secrets und sandbox ([#148](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/148))
+- json: --json fuer Org-, Konto- und lokale Befehle, damit fuer alle Befehle ([#149](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/149))
+- init: Gefuehrter Modus mit Formular und erweiterten Einstellungen ([#154](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/154))
+- Kosten, Betrieb und init fuer bestehende Apps ([#155](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/155))
+- Open, status, top and deploy --dry-run ([#156](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/156))
+
+### CI and build
+
+- Plugin-release statt des veralteten plugin-gitea-release ([#153](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/153))
+
+### Documentation
+
+- Installation per Homebrew ([#144](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/144))
+- Echtes Demo-Video im README ([#145](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/145))
+
+### Dependencies
+
+- Update all non-major dependencies ([#150](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/150))
+- Update all non-major dependencies ([#151](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/151))
+
 ## 2026-W50 (2026-12-07 to 2026-12-13)
 
 ### Features
