@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"net/http"
+	"net/url"
 )
 
 // DeploymentSchedule is a deployment's timetable: when it is stopped and started.
@@ -26,7 +27,7 @@ type DeploymentScheduleRequest struct {
 }
 
 func schedulePath(projectID, app string) string {
-	return "/api/v1/projects/" + projectID + "/deployments/" + app + "/schedule"
+	return "/api/v1/projects/" + projectID + "/deployments/" + url.PathEscape(app) + "/schedule"
 }
 
 // GetDeploymentSchedule reads a deployment's timetable; one that has none comes

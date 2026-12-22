@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"sort"
 )
 
@@ -183,5 +184,5 @@ type DeploymentDetail struct {
 func (c *Client) GetDeploymentDetail(ctx context.Context, projectID, appName string) (*DeploymentDetail, error) {
 	var out DeploymentDetail
 	return &out, c.do(ctx, http.MethodGet,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName, nil, &out)
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName), nil, &out)
 }
