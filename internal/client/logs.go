@@ -57,7 +57,7 @@ func (c *Client) StreamLogs(ctx context.Context, projectID, appName string, foll
 	if err := c.ensureToken(ctx); err != nil {
 		return nil, err
 	}
-	path := fmt.Sprintf("%s/api/v1/projects/%s/deployments/%s/logs", c.baseURL, projectID, appName)
+	path := fmt.Sprintf("%s/api/v1/projects/%s/deployments/%s/logs", c.baseURL, projectID, url.PathEscape(appName))
 	if follow {
 		path += "?follow=true"
 	}

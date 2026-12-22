@@ -45,7 +45,7 @@ func (c *Client) ListDeployments(ctx context.Context, projectID string) ([]Deplo
 func (c *Client) GetDeployment(ctx context.Context, projectID, appName string) (*Deployment, error) {
 	var out Deployment
 	return &out, c.do(ctx, http.MethodGet,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName,
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName),
 		nil, &out)
 }
 
@@ -53,7 +53,7 @@ func (c *Client) GetDeployment(ctx context.Context, projectID, appName string) (
 func (c *Client) GetDeploymentStatus(ctx context.Context, projectID, appName string) (*DeploymentStatus, error) {
 	var out DeploymentStatus
 	if err := c.do(ctx, http.MethodGet,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/status",
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/status",
 		nil, &out); err != nil {
 		return nil, err
 	}
@@ -108,21 +108,21 @@ func (c *Client) CreateSandbox(ctx context.Context, projectID string, req Create
 // ResetDeployment re-creates a stopped sandbox's root disk from the current base image.
 func (c *Client) ResetDeployment(ctx context.Context, projectID, appName string) error {
 	return c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/reset",
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/reset",
 		nil, nil)
 }
 
 // StopDeployment stops the active deployment for the named app within a project.
 func (c *Client) StopDeployment(ctx context.Context, projectID, appName string) error {
 	return c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/stop",
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/stop",
 		nil, nil)
 }
 
 // DeleteDeployment hard-purges a deployment (stops if running, then deletes the DB row).
 func (c *Client) DeleteDeployment(ctx context.Context, projectID, appName string) error {
 	return c.do(ctx, http.MethodDelete,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName,
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName),
 		nil, nil)
 }
 
@@ -130,7 +130,7 @@ func (c *Client) DeleteDeployment(ctx context.Context, projectID, appName string
 func (c *Client) StartDeployment(ctx context.Context, projectID, appName string) (*DeploymentCreated, error) {
 	var out DeploymentCreated
 	return &out, c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/start",
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/start",
 		nil, &out)
 }
 
@@ -147,20 +147,20 @@ type StagedDeployment struct {
 func (c *Client) GetStagedDeployment(ctx context.Context, projectID, appName string) (*StagedDeployment, error) {
 	var out StagedDeployment
 	return &out, c.do(ctx, http.MethodGet,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/staged", nil, &out)
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/staged", nil, &out)
 }
 
 // DecideStagedDeployment promotes ("promote") or discards ("discard") it.
 func (c *Client) DecideStagedDeployment(ctx context.Context, projectID, appName, decision string) error {
 	return c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/"+decision, nil, nil)
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/"+decision, nil, nil)
 }
 
 // RestartDeployment stops a running deployment and immediately re-submits it.
 func (c *Client) RestartDeployment(ctx context.Context, projectID, appName string) (*DeploymentCreated, error) {
 	var out DeploymentCreated
 	return &out, c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/restart",
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/restart",
 		nil, &out)
 }
 
@@ -172,6 +172,6 @@ func (c *Client) UpdateDeploymentResources(ctx context.Context, projectID, appNa
 		"memory_mb": memoryMB,
 	}
 	return &out, c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+appName+"/resources",
+		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/resources",
 		req, &out)
 }

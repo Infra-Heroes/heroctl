@@ -34,7 +34,7 @@ type DeploymentEvents struct {
 // ListDeploymentEvents reads up to limit events of a deployment.
 func (c *Client) ListDeploymentEvents(ctx context.Context, projectID, app string, limit int) (*DeploymentEvents, error) {
 	var out DeploymentEvents
-	path := "/api/v1/projects/" + projectID + "/deployments/" + app + "/events"
+	path := "/api/v1/projects/" + projectID + "/deployments/" + url.PathEscape(app) + "/events"
 	if limit > 0 {
 		path += "?limit=" + strconv.Itoa(limit)
 	}
@@ -66,7 +66,7 @@ type DeploymentMetrics struct {
 // (for example 1h); empty lets the server choose.
 func (c *Client) GetDeploymentMetrics(ctx context.Context, projectID, app, rangeKey string) (*DeploymentMetrics, error) {
 	var out DeploymentMetrics
-	path := "/api/v1/projects/" + projectID + "/deployments/" + app + "/metrics"
+	path := "/api/v1/projects/" + projectID + "/deployments/" + url.PathEscape(app) + "/metrics"
 	if rangeKey != "" {
 		path += "?range=" + url.QueryEscape(rangeKey)
 	}
@@ -99,7 +99,7 @@ type DeploymentAlertRequest struct {
 }
 
 func alertsPath(projectID, app string) string {
-	return "/api/v1/projects/" + projectID + "/deployments/" + app + "/alerts"
+	return "/api/v1/projects/" + projectID + "/deployments/" + url.PathEscape(app) + "/alerts"
 }
 
 // ListDeploymentAlerts reads a deployment's alert rules.
@@ -128,7 +128,7 @@ func (c *Client) DeleteDeploymentAlert(ctx context.Context, projectID, app, aler
 // Values may be "secret:KEY" references. The server never returns secret values.
 func (c *Client) SetDeploymentEnv(ctx context.Context, projectID, app string, env map[string]string) error {
 	body := map[string]map[string]string{"env": env}
-	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+projectID+"/deployments/"+app+"/env", body, nil)
+	return c.do(ctx, http.MethodPost, "/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(app)+"/env", body, nil)
 }
 
 // ResizeVolume grows a volume to sizeGB; a volume cannot be made smaller.

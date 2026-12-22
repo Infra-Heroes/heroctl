@@ -102,7 +102,7 @@ type RolledSettings struct {
 }
 
 func revisionsPath(projectID, app string) string {
-	return "/api/v1/projects/" + projectID + "/deployments/" + app + "/revisions"
+	return "/api/v1/projects/" + projectID + "/deployments/" + url.PathEscape(app) + "/revisions"
 }
 
 // ListDeploymentRevisions reads up to limit revisions of a deployment, newest first.
@@ -133,7 +133,7 @@ type ImageChange struct {
 // everything else (resources, environment, volumes, domains).
 func (c *Client) SetDeploymentImage(ctx context.Context, projectID, app, image string) (*ImageChange, error) {
 	var out ImageChange
-	return &out, c.do(ctx, http.MethodPost, "/api/v1/projects/"+projectID+"/deployments/"+app+"/image",
+	return &out, c.do(ctx, http.MethodPost, "/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(app)+"/image",
 		map[string]string{"image": image}, &out)
 }
 
