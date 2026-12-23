@@ -416,7 +416,7 @@ Host(`my-app.heroapp.run`) || Host(`www.my-app.heroapp.run`) || Host(`www.exampl
 
 ### 4. Volumes (persistent block storage)
 
-Attach high-availability persistent storage volumes to your MicroVM.
+Attach high-availability persistent storage volumes to your MicroVM. Every new volume is encrypted (LUKS2) with a key of its own that only the server running your app can fetch; volumes created before 23 December 2026 stay unencrypted until you replace them.
 
 1. **Create the Volume:** Create a storage block device inside the project:
    ```bash
@@ -467,7 +467,7 @@ Commands that delete or hand over something ask first, on stderr, naming what go
 
 ### 5. Secrets
 
-Sensitive configurations (passwords, private keys, database connections) are encrypted at rest using HashiCorp Vault.
+Sensitive configurations (passwords, private keys, database connections) are kept only in the platform's secret store, encrypted at rest. They are write only: you can set and replace a secret, never read it back.
 
 ```bash
 # Set a secret (the value is asked for at a hidden prompt, so it never lands in your shell history)
@@ -479,7 +479,7 @@ heroctl secrets list --project my-project
 # Delete a secret (asks first; --yes to skip)
 heroctl secrets delete DB_PASSWORD --project my-project
 ```
-Secrets are automatically injected as environment variables inside your MicroVM on boot using the `secret:KEY` syntax in your `hero.toml`.
+Secrets are injected as environment variables inside your MicroVM on boot using the `secret:KEY` syntax in your `hero.toml`. The platform database and the scheduler only see the reference; the value reaches the VM over a private channel of its host and is never written to its disk.
 
 ### 6. Environment Variables
 
