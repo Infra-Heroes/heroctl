@@ -60,21 +60,21 @@ func localCases() []jsonCase {
 		{
 			name: "ci github", root: ciCmd, args: []string{"github", "--project", "app"}, noFail: true,
 			setup: scratchWithToml(shopTOML),
-			keys:  ks("project", "branch", "image", "preview", "files", "secret_set", "secret_name", "token_id", "token_name", "token_project_id"),
-			fields: map[string]any{"project": "app", "branch": "main", "image": nil, "preview": false,
+			keys:  ks("project", "branch", "image", "files", "secret_set", "secret_name", "token_id", "token_name", "token_project_id"),
+			fields: map[string]any{"project": "app", "branch": "main", "image": nil,
 				"files": []any{".github/workflows/deploy.yml"}, "secret_set": false, "secret_name": nil, "token_id": nil, "token_name": nil, "token_project_id": nil},
 		},
 		{
 			name: "ci github set-secret", root: ciCmd,
-			args: []string{"github", "--project", "app", "--branch", "release", "--preview", "--image", "nginx:1.31", "--set-secret"},
+			args: []string{"github", "--project", "app", "--branch", "release", "--image", "nginx:1.31", "--set-secret"},
 			setup: func(t *testing.T, a *appAPI) {
 				scratchWithToml(shopTOML)(t, a)
 				stubGitHubSecret(t, nil)
 				a.on("POST /api/v1/tokens", map[string]any{"id": "tok-1", "name": "github-x", "scope": "deploy", "token": secretPAT, "project_id": "proj-1"})
 			},
-			keys: ks("project", "branch", "image", "preview", "files", "secret_set", "secret_name", "token_id", "token_name", "token_project_id"),
-			fields: map[string]any{"project": "app", "branch": "release", "image": "nginx:1.31", "preview": true,
-				"files":      []any{".github/workflows/deploy.yml", ".github/workflows/preview.yml"},
+			keys: ks("project", "branch", "image", "files", "secret_set", "secret_name", "token_id", "token_name", "token_project_id"),
+			fields: map[string]any{"project": "app", "branch": "release", "image": "nginx:1.31",
+				"files":      []any{".github/workflows/deploy.yml"},
 				"secret_set": true, "secret_name": "HERO_TOKEN", "token_id": "tok-1", "token_name": "github-x", "token_project_id": "proj-1"},
 			changes: []string{"POST /api/v1/tokens"},
 		},

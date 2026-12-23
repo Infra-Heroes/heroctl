@@ -69,9 +69,6 @@ func TestCIGitHub_WritesTheDeployWorkflow(t *testing.T) {
 	if strings.Contains(got, "image:") || strings.Contains(got, "@PROJECT@") || strings.Contains(got, "@BRANCH@") || strings.Contains(got, "@IMAGE@") {
 		t.Errorf("unfilled placeholder or stray image line:\n%s", got)
 	}
-	if _, err := os.Stat(".github/workflows/preview.yml"); err == nil {
-		t.Error("a preview workflow was written without --preview")
-	}
 	if n != 0 {
 		t.Error("a token was created without --set-secret")
 	}
@@ -80,22 +77,16 @@ func TestCIGitHub_WritesTheDeployWorkflow(t *testing.T) {
 	}
 }
 
-func TestCIGitHub_PreviewBranchAndImage(t *testing.T) {
+func TestCIGitHub_BranchAndImage(t *testing.T) {
 	inTempApp(t, true)
 	srv := tokenServer(t, new(int))
 	defer srv.Close()
-	if _, err := runCI(t, srv, "--project", "p", "--branch", "release/1", "--image", "docker.io/library/nginx:1.31", "--preview"); err != nil {
+	if _, err := runCI(t, srv, "--project", "p", "--branch", "release/1", "--image", "docker.io/library/nginx:1.31"); err != nil {
 		t.Fatal(err)
 	}
 	deploy, _ := os.ReadFile(".github/workflows/deploy.yml")
-	preview, _ := os.ReadFile(".github/workflows/preview.yml")
 	if !strings.Contains(string(deploy), "branches: [release/1]") || !strings.Contains(string(deploy), "image: docker.io/library/nginx:1.31") {
 		t.Errorf("deploy:\n%s", deploy)
-	}
-	for _, want := range []string{"pull_request", "closed", "pull-requests: write", "preview: true", "image: docker.io/library/nginx:1.31", "if: github.event.action != 'closed'"} {
-		if !strings.Contains(string(preview), want) {
-			t.Errorf("preview lacks %q:\n%s", want, preview)
-		}
 	}
 }
 

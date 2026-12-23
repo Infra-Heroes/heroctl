@@ -43,7 +43,6 @@ var appTexts = map[string]string{
 	"volumes snapshots schedule set": "Volume \"data\": a recovery point every day at 03:00 UTC, newest 10 kept.\nLast automatic run: 2026-12-15T03:00:12Z\n",
 	"db list":                        "DATABASE  ENGINE    FOR APP  STATUS   IMAGE\ncache     redis     -        stopped  redis:7\nshop-db   postgres  shop     running  postgres:17-alpine\n",
 	"db destroy":                     "Database shop-db deleted.\n",
-	"preview delete":                 "Preview shop-pr-7 deleted.\nDatabase shop-pr-7-db deleted.\n",
 	"domains list":                   "DOMAIN           APP  KIND\nweb.heroapp.run  web  platform\nwww.example.org  web  custom\n",
 	"domains challenge":              "Point it at the platform (if not done yet):\n\n  CNAME  www.example.org  ingress.infra-heroes.de.\n\nwww.example.org is not verified yet. Add this record at your DNS provider:\n\n  TXT  _hero-challenge.www.example.org  hero-verification=abc123\n\nthen run: heroctl domains verify www.example.org --project <project>\n",
 	"domains verify":                 "Point it at the platform (if not done yet):\n\n  CNAME  www.example.org  ingress.infra-heroes.de.\n\nwww.example.org is not verified yet. Add this record at your DNS provider:\n\n  TXT  _hero-challenge.www.example.org  hero-verification=abc123\n\nthen run: heroctl domains verify www.example.org --project <project>\n\nCNAME: www.example.org points at ingress.infra-heroes.de.. Good.\n",

@@ -196,24 +196,6 @@ func TestJobsRun_StartsARunAndRunsShowsExitCodes(t *testing.T) {
 	}
 }
 
-func TestApplyPreview_DropsJobs(t *testing.T) {
-	cfg := parseTOML(t, jobsTOML)
-	notes, err := applyPreview(cfg, "pr-5")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Jobs) != 0 {
-		t.Error("a preview must not run the app's scheduled jobs")
-	}
-	found := false
-	for _, n := range notes {
-		found = found || strings.Contains(n, "scheduled jobs")
-	}
-	if !found {
-		t.Errorf("notes = %v", notes)
-	}
-}
-
 // Every deploy writes a new revision and the list holds them all: a job must show
 // once, as its newest revision, and be removed once.
 func TestJobsOf_KeepsTheNewestRevisionOfEachJobOnly(t *testing.T) {

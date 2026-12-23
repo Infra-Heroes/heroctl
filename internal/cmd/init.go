@@ -45,14 +45,14 @@ to an existing Infra-Heroes project:
   README.md                      how to deploy and develop
   .pre-commit-config.yaml        whitespace, YAML/TOML, private-key and Dockerfile checks
   .gitignore
-  .github/workflows/             with --project: deploy.yml (deploy on push) and preview.yml
-                                 (pull requests), both targeting that project
+  .github/workflows/             with --project: deploy.yml (deploy on push), targeting that
+                                 project
 
 and runs git init unless it is already a repository. Existing files are never overwritten
 unless you pass --force. Nothing is sent anywhere; the project is not stored, it only
-appears in the printed instructions, the README and the workflows. Without --project the
-instructions say <project>, and "heroctl ci github --project <project> --preview" writes
-the workflows later. Languages: static, go, node, python.
+appears in the printed instructions, the README and the workflow. Without --project the
+instructions say <project>, and "heroctl ci github --project <project>" writes the
+workflow later. Languages: static, go, node, python.
 
 With --interactive (-i) init asks for the settings of hero.toml instead: name, language,
 project, vCPUs, memory, port, health check path, scale to zero, environment variables,
@@ -290,7 +290,6 @@ func initFiles(name, project string, t initTemplate) map[string]string {
 	}
 	if project != "" {
 		files[filepath.Join(".github", "workflows", "deploy.yml")] = ciWorkflow(deployWorkflow, project, "main", "")
-		files[filepath.Join(".github", "workflows", "preview.yml")] = ciWorkflow(previewWorkflow, project, "main", "")
 	}
 	for rel, content := range t.source {
 		files[rel] = fill.Replace(content)

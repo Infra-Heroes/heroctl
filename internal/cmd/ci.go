@@ -16,8 +16,7 @@ import (
 )
 
 // heroctl ci github writes the workflow files that deploy a repository with the
-// GitHub Action, so a customer does not have to learn the Action's inputs, the
-// pull_request event types or the permissions a preview needs.
+// GitHub Action, so a customer does not have to learn the Action's inputs.
 
 var (
 	ciProjectRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -39,26 +38,6 @@ jobs:
           token: ${{ secrets.HERO_TOKEN }}
           project: @PROJECT@
 @IMAGE@`
-
-const previewWorkflow = `name: Preview
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, closed]
-permissions:
-  contents: read
-  pull-requests: write
-jobs:
-  preview:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        if: github.event.action != 'closed'
-      - uses: infra-heroes/deploy-action@v1
-        with:
-          token: ${{ secrets.HERO_TOKEN }}
-          project: @PROJECT@
-@IMAGE@          preview: true
-`
 
 // ciWorkflow fills a template. The values were checked against the patterns above,
 // so none of them can carry a newline, a quote or a YAML construct.
@@ -97,22 +76,19 @@ func ciCmd(deps *Deps) *cobra.Command {
 
 func ciGitHubCmd(deps *Deps) *cobra.Command {
 	var project, branch, image string
-	var preview, force, setSecret bool
+	var force, setSecret bool
 
 	cmd := &cobra.Command{
 		Use:   "github",
 		Short: "Write the GitHub workflow that deploys this repository",
 		Long: `Writes .github/workflows/deploy.yml, which deploys the app of this directory with the
-Infra-Heroes GitHub Action on every push to a branch, and with --preview also
-.github/workflows/preview.yml, which gives every pull request its own preview
-and removes it when the pull request closes.
+Infra-Heroes GitHub Action on every push to a branch.
 
 The workflows read a deploy token from the repository secret HERO_TOKEN:
 
   heroctl ci github --project my-project --set-secret    create the token and set the secret (needs gh)
   heroctl ci github --project my-project                 only the files; it tells you the two commands
 
-  heroctl ci github --project my-project --preview       also previews of pull requests
   heroctl ci github --project my-project --image nginx:1.31   deploy an existing image, no Docker build`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -133,9 +109,6 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 			files := map[string]string{
 				filepath.Join(".github", "workflows", "deploy.yml"): ciWorkflow(deployWorkflow, project, branch, image),
 			}
-			if preview {
-				files[filepath.Join(".github", "workflows", "preview.yml")] = ciWorkflow(previewWorkflow, project, branch, image)
-			}
 			// Check every file before writing any: half a setup is worse than none.
 			if !force {
 				for name := range files {
@@ -148,7 +121,7 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 				return err
 			}
 			progress := progressOut(cmd)
-			result := ciGitHubJSON{Project: project, Branch: branch, Image: strOrNil(image), Preview: preview, Files: []string{}}
+			result := ciGitHubJSON{Project: project, Branch: branch, Image: strOrNil(image), Files: []string{}}
 			// A failure after the first file or the token leaves something behind: the result
 			// then says what, with the error.
 			fail := func(err error) error {
@@ -161,7 +134,7 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 				}
 				return err
 			}
-			for _, name := range []string{"deploy.yml", "preview.yml"} {
+			for _, name := range []string{"deploy.yml"} {
 				path := filepath.Join(".github", "workflows", name)
 				content, ok := files[path]
 				if !ok {
@@ -201,9 +174,6 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 				_, _ = fmt.Fprintln(progress, "  gh secret set HERO_TOKEN        (or: repository Settings, Secrets and variables, Actions)")
 			}
 			_, _ = fmt.Fprintf(progress, "Commit and push: the workflow deploys to project %s on every push to %s.\n", project, branch)
-			if preview {
-				_, _ = fmt.Fprintln(progress, "Pull requests get a preview; a preview with [[databases]] needs a token with scope all to be cleaned up completely.")
-			}
 			if jsonMode(cmd) {
 				return writeJSON(cmd, result)
 			}
@@ -215,10 +185,9 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().StringVar(&branch, "branch", "main", "Branch whose pushes deploy")
 	cmd.Flags().StringVar(&image, "image", "", "Deploy this existing image instead of building one")
-	cmd.Flags().BoolVar(&preview, "preview", false, "Also write the workflow that previews pull requests")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing workflow files")
 	cmd.Flags().BoolVar(&setSecret, "set-secret", false, "Create a deploy token and set it as the repository secret HERO_TOKEN with gh")
-	return withJSON(cmd, "one object: project, branch, image (null: it builds), preview, files (the workflow files written), secret_set,\n"+
+	return withJSON(cmd, "one object: project, branch, image (null: it builds), files (the workflow files written), secret_set,\n"+
 		"secret_name (\"HERO_TOKEN\" once it is set), token_id, token_name and token_project_id (null: the token reaches the whole org) of the\n"+
 		"deploy token made by --set-secret. The token itself is never printed; it only goes to GitHub. If the command fails after it wrote\n"+
 		"files or made the token, they are in the result, with an error.")

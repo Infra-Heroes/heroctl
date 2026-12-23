@@ -169,8 +169,8 @@ Check it with ` + "`heroctl validate`" + `.
 // With a project the workflows are already in .github/workflows, so only the deploy
 // token and the repository secret are missing; `heroctl ci github` would refuse to
 // overwrite them.
-const initReadmeCIWorkflows = `The workflows in ` + "`.github/workflows`" + ` deploy to the project ` + "`@PROJECT@`" + ` on every push to
-` + "`main`" + ` and give pull requests a preview. They need a deploy token as the repository secret
+const initReadmeCIWorkflows = `The workflow in ` + "`.github/workflows`" + ` deploys to the project ` + "`@PROJECT@`" + ` on every push to
+` + "`main`" + `. It needs a deploy token as the repository secret
 ` + "`HERO_TOKEN`" + `:
 
 ` + "```" + `bash
@@ -183,7 +183,7 @@ const initReadmeCINoWorkflows = `This starter has no workflows yet. Write them f
 it prints to create the deploy token and the repository secret ` + "`HERO_TOKEN`" + `:
 
 ` + "```" + `bash
-heroctl ci github --project <project> --preview
+heroctl ci github --project <project>
 ` + "```" + `
 
 (Add ` + "`--set-secret`" + ` to create the token and set the secret in one step; it needs ` + "`gh`" + `.)

@@ -225,7 +225,6 @@ type ciGitHubJSON struct {
 	Project string   `json:"project"`
 	Branch  string   `json:"branch"`
 	Image   *string  `json:"image"`
-	Preview bool     `json:"preview"`
 	Files   []string `json:"files"`
 	// SecretSet says that the repository secret was set; SecretName is its name then.
 	SecretSet      bool    `json:"secret_set"`

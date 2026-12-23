@@ -98,7 +98,6 @@ func newRootCmd() *cobra.Command {
 		acceptInviteCmd(&deps),
 
 		deployCmd(&deps),
-		previewCmd(&deps),
 		jobsCmd(&deps),
 		ciCmd(&deps),
 		logsCmd(&deps),

@@ -6,7 +6,7 @@ import (
 )
 
 // Helpers shared by the --json results of the app-facing command groups
-// (deployments, volumes, db, domains, jobs, network, preview, secrets, sandbox).
+// (deployments, volumes, db, domains, jobs, network, secrets, sandbox).
 
 // jsonResultHelp is the paragraph of a command's help that names what --json
 // prints, followed by the rules every command with --json shares.

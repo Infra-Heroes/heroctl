@@ -290,18 +290,7 @@ heroctl ci github --project my-project --set-secret
 git add .github && git commit -m "Deploy to Infra-Heroes" && git push
 ```
 
-`heroctl ci github` writes `.github/workflows/deploy.yml` (deploys on every push to `main`, or `--branch`), and with `--preview` also `.github/workflows/preview.yml` (a preview for every pull request, removed when it closes). `--image` deploys an existing image instead of building one. With `--set-secret` it creates a deploy token and stores it as the repository secret `HERO_TOKEN` through the GitHub CLI (`gh`); the token is never printed or written to a file. Without it, the command only writes the files and prints the two commands for the secret. Existing workflow files are not overwritten without `--force`.
-
-### Preview deployments
-
-Test a pull request on its own address before it is merged. A preview is your app deployed under another name, `<app>-<preview>`, next to the real one:
-
-```bash
-heroctl deploy --project my-project --preview pr-12     # deploys my-app-pr-12
-heroctl preview delete pr-12 --project my-project       # removes it and the databases it created
-```
-
-A preview never touches the real app: it gets no custom domains and no volumes (a volume belongs to one deployment), its `[[databases]]` are its own, empty ones, and it scales to zero so it only runs while somebody opens it. `preview delete` is safe to run twice. It removes the preview app first; a deploy-scoped token (what CI uses) may delete the preview app but not its databases, so with `[[databases]]` it deletes the app, says which database is left and exits non-zero until a token with scope `all` runs `heroctl db destroy`. The GitHub Action does both for you with `preview: true`, see [deploy-action](https://github.com/Infra-Heroes/deploy-action).
+`heroctl ci github` writes `.github/workflows/deploy.yml` (deploys on every push to `main`, or `--branch`). `--image` deploys an existing image instead of building one. With `--set-secret` it creates a deploy token and stores it as the repository secret `HERO_TOKEN` through the GitHub CLI (`gh`); the token is never printed or written to a file. Without it, the command only writes the files and prints the two commands for the secret. Existing workflow files are not overwritten without `--force`.
 
 ### Workers (background processes)
 
@@ -348,7 +337,7 @@ heroctl jobs runs shop-cleanup --project my-project   # newest runs: start, dura
 heroctl logs shop-cleanup --project my-project --since 2h
 ```
 
-Each job is a deployment of its own, named `<app>-<job>`. The command goes through `sh -c`, so `cd x && ./run | tee log` works; the job gets the app's environment and secrets. Runs never overlap (a tick is skipped while the last run is still going), a failed run is not retried, and a run that exceeds its `timeout` is stopped. A job removed from `hero.toml` is removed by the next deploy. A preview (`--preview`) does not run the app's jobs.
+Each job is a deployment of its own, named `<app>-<job>`. The command goes through `sh -c`, so `cd x && ./run | tee log` works; the job gets the app's environment and secrets. Runs never overlap (a tick is skipped while the last run is still going), a failed run is not retried, and a run that exceeds its `timeout` is stopped. A job removed from `hero.toml` is removed by the next deploy.
 
 ### 3. Bring your own domain
 
@@ -463,7 +452,7 @@ Attach high-availability persistent storage volumes to your MicroVM. Every new v
 
 ### Asking before something is deleted
 
-Commands that delete or hand over something ask first, on stderr, naming what goes: `deployments delete`, `projects delete`, `secrets delete`, `teams delete`, `tokens delete`, `tokens revoke-agent`, `notifications delete`, `members remove`, `members invitations revoke`, `members transfer-owner`, `volumes destroy`, `volumes rm`, `volumes snapshots delete` and `restore`, `db destroy`, `sandbox delete` and `reset`, `agents kill`, and `deployments rollback`. Anything but `y` or `yes` (including just Enter) aborts with exit status 0. Without a terminal (a script, CI, closed stdin) they refuse, send nothing, exit non-zero and print the command to run again with `--yes`, which skips the question. `--force` still works on the commands that had it. `projects delete` also refuses while the project has volumes (remove them with `heroctl volumes destroy`). `preview delete` never asks, because CI runs it when a pull request closes.
+Commands that delete or hand over something ask first, on stderr, naming what goes: `deployments delete`, `projects delete`, `secrets delete`, `teams delete`, `tokens delete`, `tokens revoke-agent`, `notifications delete`, `members remove`, `members invitations revoke`, `members transfer-owner`, `volumes destroy`, `volumes rm`, `volumes snapshots delete` and `restore`, `db destroy`, `sandbox delete` and `reset`, `agents kill`, and `deployments rollback`. Anything but `y` or `yes` (including just Enter) aborts with exit status 0. Without a terminal (a script, CI, closed stdin) they refuse, send nothing, exit non-zero and print the command to run again with `--yes`, which skips the question. `--force` still works on the commands that had it. `projects delete` also refuses while the project has volumes (remove them with `heroctl volumes destroy`).
 
 ### 5. Secrets
 
@@ -590,7 +579,7 @@ rules = ["api.openai.com:443", "pypi.org:443", "10.0.0.0/8"]
 ```
 
 - The list belongs to the project, not the app. The last deploy with a `[network]` section wins, and `deploy` warns when it replaces a different list.
-- Without a `[network]` section the list is left as it is. A preview deploy (`--preview`) never changes it.
+- Without a `[network]` section the list is left as it is.
 - A list the platform refuses (a hostname that does not resolve, say) stops the deploy before anything is built.
 
 ### 10. AI agents (MCP server)

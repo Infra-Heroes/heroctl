@@ -62,7 +62,7 @@ func detectContainerEngine() (string, error) {
 }
 
 func deployCmd(deps *Deps) *cobra.Command {
-	var projectName, imageRef, preview, ttl string
+	var projectName, imageRef string
 	var timeout time.Duration
 	var stage, dryRun bool
 	var yes bool
@@ -136,22 +136,15 @@ The build, push and wait output goes to stderr, and the resume command is printe
 there as soon as the deployment ID is known. A failure before the submission (hero.toml
 invalid, project not found, the API refused the deployment) has no result.
 
-` + jsonFailureHelp + `
-
-With --preview the app is deployed under another name, <app>-<name>, next to the
-real one: for the duration of a pull request. See "heroctl preview --help".
-
-  heroctl deploy --project p --preview pr-12`,
+` + jsonFailureHelp,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDeploy(cmd, deps, deployOptions{projectName: projectName, imageRef: imageRef, preview: preview, ttl: ttl, stage: stage, yes: yes, dryRun: dryRun, timeout: timeout})
+			return runDeploy(cmd, deps, deployOptions{projectName: projectName, imageRef: imageRef, stage: stage, yes: yes, dryRun: dryRun, timeout: timeout})
 		},
 	}
 
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name to deploy to (required)")
 	cmd.Flags().DurationVar(&timeout, "timeout", defaultWaitTimeout, "How long to wait for the deployment to become ready, e.g. 10m; the deployment continues on the platform after that (resume with: heroctl deployments wait)")
 	cmd.Flags().BoolVar(&stage, "stage", false, "Start the new version beside production on <app>--next.<domain>; production changes only on 'heroctl deployments promote'")
-	cmd.Flags().StringVar(&ttl, "ttl", "", "With --preview: stop the preview after this long, e.g. 72h or 7d (it keeps its data until deleted)")
-	cmd.Flags().StringVar(&preview, "preview", "", "Deploy as a preview named <app>-<name> (for example pr-12): no custom domains or volumes, own databases, scale to zero")
 	cmd.Flags().StringVar(&imageRef, "image", "", "Deploy this existing image instead of building one (no Docker needed)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (a hero.toml with volumes asks first; needed without a terminal and with --json)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Show what the deploy would change, and what it would cost; nothing is built or submitted")

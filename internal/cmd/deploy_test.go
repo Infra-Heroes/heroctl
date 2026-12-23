@@ -110,3 +110,17 @@ func TestBuildLoginPushSkipsLoginWhenBuildFails(t *testing.T) {
 		t.Fatal("logged in although the build failed")
 	}
 }
+
+// A pull request workflow from before previews were removed still passes --preview. It
+// must stop there: ignoring the flag would put the pull request into production.
+func TestDeploy_TheRemovedPreviewFlagNeverDeploysTheApp(t *testing.T) {
+	a := newAppAPI(t)
+	writeToml(t, shopToml)
+	r := a.run(t, deployCmd, "", "--project", "app", "--image", "img:1", "--yes", "--preview", "pr-12")
+	if r.err == nil || !strings.Contains(r.err.Error(), "unknown flag: --preview") {
+		t.Errorf("err = %v", r.err)
+	}
+	if len(a.all()) > 0 {
+		t.Errorf("requests were sent: %v", a.all())
+	}
+}

@@ -196,7 +196,7 @@ func TestCIGitHubJSON_TheTokenGoesToGitHubAndNowhereElse(t *testing.T) {
 	}
 	mustNotContain(t, "output", r.stdout+r.stderr, secretPAT)
 	mustContain(t, "stderr", r.stderr, "Wrote .github/workflows/deploy.yml", "set the repository secret HERO_TOKEN")
-	if _, err := os.Stat(filepath.Join(api.dir, ".github", "workflows", "preview.yml")); err != nil {
+	if _, err := os.Stat(filepath.Join(api.dir, ".github", "workflows", "deploy.yml")); err != nil {
 		t.Error(err)
 	}
 }
@@ -210,9 +210,9 @@ func TestCIGitHubJSON_AFailureAfterTheTokenWasMadeKeepsItsID(t *testing.T) {
 		t.Fatalf("err = %v", r.err)
 	}
 	m := jsonObject(t, r.stdout)
-	hasKeys(t, m, "project", "branch", "image", "preview", "files", "secret_set", "secret_name", "token_id", "token_name", "token_project_id", "error")
+	hasKeys(t, m, "project", "branch", "image", "files", "secret_set", "secret_name", "token_id", "token_name", "token_project_id", "error")
 	hasFields(t, m, map[string]any{"secret_set": false, "secret_name": nil, "token_id": "tok-1", "token_name": "github-x", "token_project_id": "proj-1",
-		"files": []any{".github/workflows/deploy.yml", ".github/workflows/preview.yml"}})
+		"files": []any{".github/workflows/deploy.yml"}})
 	if e, _ := m["error"].(string); e != r.err.Error() || !strings.Contains(e, "heroctl tokens delete tok-1") {
 		t.Errorf("error = %q", e)
 	}
@@ -228,7 +228,7 @@ func TestCIGitHubJSON_AFailureToMakeTheTokenKeepsTheFiles(t *testing.T) {
 		t.Fatal("exit 0")
 	}
 	m := jsonObject(t, r.stdout)
-	hasFields(t, m, map[string]any{"secret_set": false, "token_id": nil, "files": []any{".github/workflows/deploy.yml", ".github/workflows/preview.yml"}})
+	hasFields(t, m, map[string]any{"secret_set": false, "token_id": nil, "files": []any{".github/workflows/deploy.yml"}})
 	if m["error"] == nil {
 		t.Error("no error field")
 	}
