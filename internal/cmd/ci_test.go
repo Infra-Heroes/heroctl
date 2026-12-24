@@ -61,7 +61,7 @@ func TestCIGitHub_WritesTheDeployWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(b)
-	for _, want := range []string{"branches: [main]", "project: my-project", "infra-heroes/deploy-action@v1", "${{ secrets.HERO_TOKEN }}", "actions/checkout@v4"} {
+	for _, want := range []string{"branches: [main]", "project: my-project", "infra-heroes/deploy-action@v1", "${{ secrets.HERO_TOKEN }}", "actions/checkout@v7"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("workflow lacks %q:\n%s", want, got)
 		}

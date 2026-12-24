@@ -57,6 +57,8 @@ func (r *recorder) server(t *testing.T) *httptest.Server {
 			_ = enc.Encode([]map[string]any{{"id": "proj-1", "name": "app"}})
 		case "GET /api/v1/projects/proj-1/volumes":
 			_ = enc.Encode(r.vols)
+		case "GET /api/v1/projects/proj-1/images":
+			_ = enc.Encode([]map[string]any{{"tag": "9a21be8", "size_bytes": 12 << 20, "rollback_for": []string{"api", "web"}}})
 		case "GET /api/v1/projects/proj-1/deployments":
 			_ = enc.Encode([]map[string]any{
 				{"app_name": "shop", "status": "running", "image": "api/x/app:1"},
@@ -178,6 +180,15 @@ func confirmCases() []confirmCase {
 			retry:      "heroctl teams delete backend --yes",
 			success:    "Team backend deleted.\n",
 			changes:    []string{"DELETE /api/v1/teams/team-1"},
+		},
+		{
+			name: "images delete", root: imagesCmd,
+			args:       []string{"delete", "9a21be8", "--project", "app"},
+			prompt:     `Permanently delete image "9a21be8" (12.0 MiB) from project "app"? No rollback to it any more: api, web.`,
+			noTerminal: `deleting image "9a21be8" in project "app" needs confirmation and there is no terminal to ask on; to delete it, run: heroctl images delete 9a21be8 --project app --yes`,
+			retry:      "heroctl images delete 9a21be8 --project app --yes",
+			success:    "Image \"9a21be8\" deleted.\n",
+			changes:    []string{"DELETE " + p + "/images/9a21be8"},
 		},
 		{
 			name: "tokens delete", root: tokensCmd,

@@ -104,7 +104,7 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
 
    **From CI** (GitHub Actions): create a deploy token with `heroctl tokens create --name ci --scope deploy`, store it as the secret `HERO_TOKEN`, then:
    ```yaml
-   - uses: actions/checkout@v4
+   - uses: actions/checkout@v7
    - uses: infra-heroes/deploy-action@v1
      with:
        token: ${{ secrets.HERO_TOKEN }}
@@ -403,6 +403,17 @@ hero-api appends the domain to the app's Traefik router rule in Consul:
 Host(`my-app.heroapp.run`) || Host(`www.my-app.heroapp.run`) || Host(`www.example.org`)
 ```
 
+### Images
+
+Every `heroctl deploy` that builds pushes an image and leaves the older ones in the registry.
+
+```bash
+heroctl images list --project my-project              # newest first, with the apps that need each image
+heroctl images delete 9a21be8 --project my-project    # asks first; --yes to skip
+```
+
+An image an app needs cannot be deleted: one it runs, is stopped on or has staged, and for an hour after a change the one before it, which a failed rollout returns to. An app that only has an image in its history can no longer be rolled back to it once it is deleted; the question names those apps.
+
 ### 4. Volumes (persistent block storage)
 
 Attach high-availability persistent storage volumes to your MicroVM. Every new volume is encrypted (LUKS2) with a key of its own that only the server running your app can fetch; volumes created before 23 December 2026 stay unencrypted until you replace them.
@@ -452,7 +463,7 @@ Attach high-availability persistent storage volumes to your MicroVM. Every new v
 
 ### Asking before something is deleted
 
-Commands that delete or hand over something ask first, on stderr, naming what goes: `deployments delete`, `projects delete`, `secrets delete`, `teams delete`, `tokens delete`, `tokens revoke-agent`, `notifications delete`, `members remove`, `members invitations revoke`, `members transfer-owner`, `volumes destroy`, `volumes rm`, `volumes snapshots delete` and `restore`, `db destroy`, `sandbox delete` and `reset`, `agents kill`, and `deployments rollback`. Anything but `y` or `yes` (including just Enter) aborts with exit status 0. Without a terminal (a script, CI, closed stdin) they refuse, send nothing, exit non-zero and print the command to run again with `--yes`, which skips the question. `--force` still works on the commands that had it. `projects delete` also refuses while the project has volumes (remove them with `heroctl volumes destroy`).
+Commands that delete or hand over something ask first, on stderr, naming what goes: `deployments delete`, `projects delete`, `secrets delete`, `teams delete`, `tokens delete`, `tokens revoke-agent`, `notifications delete`, `members remove`, `members invitations revoke`, `members transfer-owner`, `volumes destroy`, `volumes rm`, `volumes snapshots delete` and `restore`, `images delete`, `db destroy`, `sandbox delete` and `reset`, `agents kill`, and `deployments rollback`. Anything but `y` or `yes` (including just Enter) aborts with exit status 0. Without a terminal (a script, CI, closed stdin) they refuse, send nothing, exit non-zero and print the command to run again with `--yes`, which skips the question. `--force` still works on the commands that had it. `projects delete` also refuses while the project has volumes (remove them with `heroctl volumes destroy`).
 
 ### 5. Secrets
 

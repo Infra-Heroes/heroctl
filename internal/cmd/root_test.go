@@ -67,6 +67,7 @@ func TestNeedsAuth(t *testing.T) {
 		{"projects", "delete"},
 		{"secrets", "set"},
 		{"volumes", "destroy"},
+		{"images", "delete"},
 		{"tokens", "create"},
 		{"deployments", "delete"},
 		{"members", "list"},

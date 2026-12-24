@@ -66,6 +66,7 @@ func TestEndpoints_UseTheRightMethodPathAndBody(t *testing.T) {
 			return err
 		}, "POST", "/api/v1/projects/p1/volumes", `"size_gb":2`},
 		{"volume list", func(c *Client) error { _, err := c.ListVolumes(ctx, "p1"); return err }, "GET", "/api/v1/projects/p1/volumes", ""},
+		{"image delete", func(c *Client) error { return c.DeleteImage(ctx, "p1", "a/b") }, "DELETE", "/api/v1/projects/p1/images/a%2Fb", ""},
 		{"volume delete", func(c *Client) error { return c.DeleteVolume(ctx, "p1", "v9") }, "DELETE", "/api/v1/projects/p1/volumes/v9", ""},
 		{"volume resize", func(c *Client) error { return c.ResizeVolume(ctx, "p1", "v9", 20) }, "POST", "/api/v1/projects/p1/volumes/v9/resize", `"size_gb":20`},
 		{"token create", func(c *Client) error { _, err := c.CreatePAT(ctx, "ci", "deploy"); return err }, "POST", "/api/v1/tokens", `"scope":"deploy"`},
