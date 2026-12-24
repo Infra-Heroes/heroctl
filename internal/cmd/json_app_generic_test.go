@@ -21,6 +21,7 @@ var convertedPaths = []string{
 	"heroctl deployments restart", "heroctl deployments schedule", "heroctl deployments staged",
 	"heroctl deployments start", "heroctl deployments stop", "heroctl deployments update",
 	"heroctl domains challenge", "heroctl domains list", "heroctl domains verify",
+	"heroctl images delete", "heroctl images list",
 	"heroctl jobs list", "heroctl jobs run", "heroctl jobs runs",
 	"heroctl network add", "heroctl network remove", "heroctl network set", "heroctl network show",
 	"heroctl sandbox create", "heroctl sandbox delete", "heroctl sandbox list", "heroctl sandbox reset",
@@ -35,7 +36,7 @@ var convertedPaths = []string{
 func appCases() []jsonCase {
 	var all []jsonCase
 	for _, g := range [][]jsonCase{deploymentCases(), volumeCases(), dbCases(), domainCases(), jobCases(),
-		operationCases(), networkCases(), secretCases(), sandboxCases()} {
+		operationCases(), networkCases(), secretCases(), sandboxCases(), imageCases()} {
 		all = append(all, g...)
 	}
 	return all
@@ -77,8 +78,8 @@ func TestAppJSON_EveryConvertedCommandHasACaseIsMarkedAndDocumentsItsFields(t *t
 		}
 		mustContain(t, p+" help", cmd.Long, "With --json it prints", jsonFailureHelp)
 	}
-	if len(convertedPaths) != 53 {
-		t.Errorf("%d commands, the scope is 53", len(convertedPaths))
+	if len(convertedPaths) != 55 {
+		t.Errorf("%d commands, the scope is 55", len(convertedPaths))
 	}
 }
 
@@ -140,7 +141,7 @@ func TestAppJSON_AChangeThatFailsHasNoResult(t *testing.T) {
 func TestAppJSON_DestructiveCommandsRefuseWithoutYesEvenOnATerminal(t *testing.T) {
 	cases := append([]jsonCase{}, appCases()...)
 	for _, name := range []string{"secrets delete", "volumes destroy", "db destroy", "deployments delete", "sandbox delete", "sandbox reset",
-		"volumes snapshots delete", "volumes snapshots restore", "volumes rm"} {
+		"volumes snapshots delete", "volumes snapshots restore", "volumes rm", "images delete"} {
 		c := caseNamed(t, cases, name)
 		for _, tty := range []bool{true, false} {
 			t.Run(name, func(t *testing.T) {
@@ -259,6 +260,7 @@ func TestAppJSON_EmptyListsAreEmptyArrays(t *testing.T) {
 		{"db list", dbCmd, []string{"list"}, map[string]any{"GET " + projPath + "/deployments": []any{}}},
 		{"db list without databases", dbCmd, []string{"list"}, map[string]any{"GET " + projPath + "/deployments": dbDeployments[:1]}},
 		{"domains list", domainsCmd, []string{"list"}, map[string]any{"GET " + projPath + "/deployments": []any{}}},
+		{"images list", imagesCmd, []string{"list"}, map[string]any{"GET " + projPath + "/images": []any{}}},
 		{"jobs list", jobsCmd, []string{"list"}, map[string]any{"GET " + projPath + "/deployments": jobDeployments[:1]}},
 		{"jobs runs", jobsCmd, []string{"runs", "web-cleanup"}, map[string]any{"GET " + projPath + "/deployments/web-cleanup/runs": map[string]any{}}},
 		{"sandbox list", sandboxCmd, []string{"list"}, map[string]any{"GET " + projPath + "/deployments": jobDeployments[:1]}},

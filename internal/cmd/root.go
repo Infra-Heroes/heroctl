@@ -102,6 +102,7 @@ func newRootCmd() *cobra.Command {
 		ciCmd(&deps),
 		logsCmd(&deps),
 		volumesCmd(&deps),
+		imagesCmd(&deps),
 		dbCmd(&deps),
 		domainsCmd(&deps),
 		networkCmd(&deps),

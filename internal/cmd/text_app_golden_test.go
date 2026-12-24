@@ -26,6 +26,8 @@ var appTexts = map[string]string{
 	"deployments start":              "Deployment \"web\" started. Status: pending\nURL: https://web.example\n",
 	"deployments stop":               "Deployment \"web\" stopped.\n",
 	"deployments update":             "Deployment \"web\" updated. CPU: 2, Memory MB: 512\n",
+	"images list":                    "TAG      SIZE      CREATED               IN USE  ROLLBACK\n9a21be8  12.0 MiB  2026-12-02T10:00:00Z  -       web\n1f00d42  0 B       -                     web     -\n",
+	"images delete":                  "Image \"9a21be8\" deleted.\n",
 	"volumes create":                 "Volume \"data\" created (2 GB) — ID: vol-1\n",
 	"volumes list":                   "NAME     SIZE  STATUS     ATTACHED TO  CREATED\ndata     2 GB  available  -            2026-12-01T10:00:00Z\nuploads  5 GB  attached   dep-1        2026-12-02T10:00:00Z\n",
 	"volumes destroy":                "Volume \"data\" destroyed.\n",
