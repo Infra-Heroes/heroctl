@@ -159,7 +159,8 @@ func deploymentsDeleteCmd(deps *Deps) *cobra.Command {
 		Short: "Hard-delete a deployment (stops if running, removes all records)",
 		Long: longWithJSON(`Hard-delete an app: stop it and remove it with all its deployments, its alert
 rules and its schedule. This cannot be undone. Its volumes are kept, stay
-available and are still billed; remove them with "heroctl volumes destroy".
+available and are still billed; remove them with "heroctl volumes destroy". Its
+scheduled jobs are apps of their own and are kept too; the command names them.
 
 In a terminal the command names the app and project and asks first; anything
 but "y" or "yes" (including just Enter) aborts. Without a terminal it refuses
@@ -187,6 +188,7 @@ and sends nothing, unless --yes is given.`, "one object: app_name, project, dele
 				return writeJSON(cmd, appDeletedJSON{AppName: app, Project: deleteProject, Deleted: true})
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deployment %s deleted.\n", app)
+			printJobsLeft(cmd.Context(), cmd.OutOrStdout(), deps, project.ID, app, deleteProject)
 			return nil
 		},
 	}

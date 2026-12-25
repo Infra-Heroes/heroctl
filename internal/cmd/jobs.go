@@ -104,6 +104,23 @@ func deployJobs(ctx context.Context, out io.Writer, deps *Deps, project *client.
 	return nil
 }
 
+// printJobsLeft names the scheduled jobs of an app that was just deleted: they are
+// deployments of their own and go on running at their times.
+func printJobsLeft(ctx context.Context, out io.Writer, deps *Deps, projectID, app, project string) {
+	all, err := deps.Client.ListDeployments(ctx, projectID)
+	if err != nil {
+		return // the app is deleted; the hint is not worth an error
+	}
+	jobs := jobsOf(all, app)
+	if len(jobs) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintf(out, "\nIts scheduled jobs still run. To delete them too:\n")
+	for _, d := range jobs {
+		_, _ = fmt.Fprintf(out, "  heroctl deployments delete %s --project %s\n", d.AppName, project)
+	}
+}
+
 func hasJobsFor(ctx context.Context, deps *Deps, projectID, app string) bool {
 	all, err := deps.Client.ListDeployments(ctx, projectID)
 	return err == nil && len(jobsOf(all, app)) > 0

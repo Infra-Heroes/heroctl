@@ -21,7 +21,10 @@ type DeploymentRevision struct {
 	// Current is the API's mark for the live revision, by identity.
 	Current   bool   `json:"current"`
 	CreatedBy string `json:"created_by"`
-	CreatedAt string `json:"created_at"`
+	// CreatedByEmail names the person behind CreatedBy; empty for a token of
+	// somebody who left, and from an API that does not send it.
+	CreatedByEmail string `json:"created_by_email"`
+	CreatedAt      string `json:"created_at"`
 	// DeploymentID is the deployment row the revision was written for.
 	DeploymentID *string `json:"deployment_id,omitempty"`
 	// RuntimeCaptured says whether Port and the health check were recorded.
