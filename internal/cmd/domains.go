@@ -34,6 +34,9 @@ func domainsCmd(deps *Deps) *cobra.Command {
 
      _hero-challenge.<domain>   TXT   hero-verification=<token>
 
+To remove a domain, take it out of the list and deploy; custom_domains = []
+removes all of them. A hero.toml without custom_domains and without [labels] keeps the ones the app has.
+
 'heroctl domains challenge' shows both records, 'heroctl domains verify' checks
 the TXT record and where the CNAME points. The TXT record only proves
 ownership; Let's Encrypt does not read it.`,

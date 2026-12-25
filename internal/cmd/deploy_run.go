@@ -151,7 +151,9 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(heroCfg.App.CustomDomains) > 0 {
+	// An empty list is sent too: it takes the app's own domains away. Without the key
+	// nothing is sent and the app keeps them.
+	if heroCfg.App.CustomDomains != nil {
 		if heroCfg.Labels == nil {
 			heroCfg.Labels = make(map[string]string)
 		}

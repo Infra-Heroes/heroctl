@@ -378,6 +378,10 @@ Run an app under your own domain in three steps. You never enter an IP address.
    Once verified, a domain stays verified for your organisation. Without
    `verify_domains` a domain is routed without proof, as before.
 
+To remove a domain, take it out of the list and deploy. `custom_domains = []`
+removes all of them. A `hero.toml` without `custom_domains` (and without
+`[labels]`) leaves the domains of the app as they are.
+
 The same works in hero-platform: in the order form under *Advanced options*,
 *Custom domains* shows the CNAME and the TXT record for each domain and checks
 them before the deploy.
