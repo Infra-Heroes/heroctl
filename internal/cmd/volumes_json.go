@@ -40,6 +40,8 @@ type volumeDestroyedJSON struct {
 	Name      string `json:"name"`
 	Project   string `json:"project"`
 	Destroyed bool   `json:"destroyed"`
+	// TrashUntil is until when it can be restored; null when it was final.
+	TrashUntil *string `json:"trash_until"`
 }
 
 type volumeResizedJSON struct {

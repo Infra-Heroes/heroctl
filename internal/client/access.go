@@ -24,7 +24,7 @@ func (c *Client) ListSecrets(ctx context.Context, projectID string) ([]Secret, e
 	return out, nil
 }
 
-// DeleteSecret removes a secret by key from a project.
+// DeleteSecret deletes a secret into the trash (see RemoveSecret).
 func (c *Client) DeleteSecret(ctx context.Context, projectID, key string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/projects/"+projectID+"/secrets/"+key, nil, nil)
 }

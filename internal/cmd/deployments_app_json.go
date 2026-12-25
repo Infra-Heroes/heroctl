@@ -23,6 +23,8 @@ type appDeletedJSON struct {
 	AppName string `json:"app_name"`
 	Project string `json:"project"`
 	Deleted bool   `json:"deleted"`
+	// TrashUntil is until when it can be restored; null when it was final.
+	TrashUntil *string `json:"trash_until"`
 }
 
 // consoleAccessJSON is the result of console-access.

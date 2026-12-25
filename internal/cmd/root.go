@@ -107,6 +107,7 @@ func newRootCmd() *cobra.Command {
 		domainsCmd(&deps),
 		networkCmd(&deps),
 		secretsCmd(&deps),
+		trashCmd(&deps),
 		tokensCmd(&deps),
 		agentsCmd(&deps),
 		approvalsCmd(&deps),

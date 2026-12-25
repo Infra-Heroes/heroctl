@@ -42,7 +42,7 @@ func TestEndpoints_UseTheRightMethodPathAndBody(t *testing.T) {
 	}{
 		{"projects list", func(c *Client) error { _, err := c.ListProjects(ctx); return err }, "GET", "/api/v1/projects", ""},
 		{"project create", func(c *Client) error { _, err := c.CreateProject(ctx, "p"); return err }, "POST", "/api/v1/projects", `"name":"p"`},
-		{"project delete", func(c *Client) error { return c.DeleteProject(ctx, "p1") }, "DELETE", "/api/v1/projects/p1", ""},
+		{"project delete", func(c *Client) error { _, err := c.RemoveProject(ctx, "p1", false); return err }, "DELETE", "/api/v1/projects/p1", ""},
 		{"deployments list", func(c *Client) error { _, err := c.ListDeployments(ctx, "p1"); return err }, "GET", "/api/v1/projects/p1/deployments", ""},
 		{"deployment status", func(c *Client) error { _, err := c.GetDeploymentStatus(ctx, "p1", "web"); return err }, "GET", "/api/v1/projects/p1/deployments/web/status", ""},
 		{"deployment stop", func(c *Client) error { return c.StopDeployment(ctx, "p1", "web") }, "POST", "/api/v1/projects/p1/deployments/web/stop", ""},
@@ -57,7 +57,7 @@ func TestEndpoints_UseTheRightMethodPathAndBody(t *testing.T) {
 			_, err := c.CreateSandbox(ctx, "p1", CreateSandboxRequest{AppName: "dev"})
 			return err
 		}, "POST", "/api/v1/projects/p1/deployments", `{"kind":"sandbox","app_name":"dev"}`},
-		{"sandbox reset", func(c *Client) error { return c.ResetDeployment(ctx, "p1", "dev") }, "POST", "/api/v1/projects/p1/deployments/dev/reset", ""},
+		{"sandbox reset", func(c *Client) error { _, err := c.ResetSandbox(ctx, "p1", "dev", false); return err }, "POST", "/api/v1/projects/p1/deployments/dev/reset", ""},
 		{"secret set", func(c *Client) error { return c.SetSecret(ctx, "p1", "K", "v") }, "POST", "/api/v1/projects/p1/secrets", `"key":"K"`},
 		{"secret list", func(c *Client) error { _, err := c.ListSecrets(ctx, "p1"); return err }, "GET", "/api/v1/projects/p1/secrets", ""},
 		{"secret delete", func(c *Client) error { return c.DeleteSecret(ctx, "p1", "K") }, "DELETE", "/api/v1/projects/p1/secrets/K", ""},

@@ -211,7 +211,7 @@ func projectCases() []jsonCase {
 				withProjects(t, a)
 				a.on("GET "+projPath+"/volumes", []any{}).on("DELETE "+projPath, nil)
 			},
-			keys:    ks("project_id", "name", "deleted"),
+			keys:    ks("project_id", "name", "deleted", "trash_until"),
 			fields:  map[string]any{"project_id": "proj-1", "name": "app", "deleted": true},
 			changes: []string{"DELETE " + projPath},
 		},

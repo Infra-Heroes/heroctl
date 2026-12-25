@@ -226,29 +226,15 @@ func TestConfirm_JSONRefusalWordingOfTheNewCommandsNeverMentionsATerminal(t *tes
 	}
 }
 
-func TestProjectsDelete_AProjectWithVolumesIsNotDeletedAndNothingIsStopped(t *testing.T) {
+func TestProjectsDelete_TakesItsVolumesAlong(t *testing.T) {
 	tc := confirmCases()[4]
 	if tc.name != "projects delete" {
 		t.Fatalf("case %q", tc.name)
 	}
-	tc.vols = []map[string]any{{"id": "vol-1", "name": "a", "size_gb": 1}, {"id": "vol-2", "name": "b", "size_gb": 1}}
-	for _, tty := range []bool{true, false} {
-		for _, extra := range [][]string{nil, {"--yes"}} {
-			if !tty && extra == nil {
-				continue // refused for the missing terminal before it looks
-			}
-			r := runConfirm(t, tc, tty, "y\n", extra...)
-			want := `project "app" still has 2 volume(s) (a, b); a project with volumes cannot be deleted, and the server would stop its apps before refusing. Remove them first: heroctl volumes destroy <name> --project app`
-			if r.err == nil || r.err.Error() != want {
-				t.Errorf("tty=%v %v: error = %v\nwant %q", tty, extra, r.err, want)
-			}
-			if got := r.rec.changes(); len(got) != 0 {
-				t.Errorf("tty=%v %v: sent %v", tty, extra, got)
-			}
-			if r.stdout != "" || strings.Contains(r.stderr, "[y/N]") {
-				t.Errorf("tty=%v %v: stdout %q, stderr %q: it must fail before asking", tty, extra, r.stdout, r.stderr)
-			}
-		}
+	tc.vols = []map[string]any{{"id": "vol-1", "name": "a", "size_gb": 1}}
+	r := runConfirm(t, tc, false, "", "--yes")
+	if r.err != nil || !reflect.DeepEqual(r.rec.changes(), tc.changes) {
+		t.Errorf("error %v, sent %v", r.err, r.rec.changes())
 	}
 }
 

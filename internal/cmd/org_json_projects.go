@@ -20,6 +20,8 @@ type projectDeletedJSON struct {
 	ProjectID string `json:"project_id"`
 	Name      string `json:"name"`
 	Deleted   bool   `json:"deleted"`
+	// TrashUntil is until when it can be restored; null when it was final.
+	TrashUntil *string `json:"trash_until"`
 }
 
 type projectMemberJSON struct {

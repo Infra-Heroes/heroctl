@@ -129,7 +129,7 @@ func TestDeploymentsDelete_PromptNamesAppProjectAndEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`app "web"`, `project "shop"`, "stops it", "all its deployments", "cannot be undone", "volumes are kept", "still billed", "heroctl volumes destroy", "[y/N]"} {
+	for _, want := range []string{`app "web"`, `project "shop"`, "stops it", "all its deployments", "in the trash for 7 days", "volumes are kept", "still billed", "heroctl volumes destroy", "[y/N]"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt %q lacks %q", prompt, want)
 		}

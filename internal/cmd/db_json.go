@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"time"
+
 	"github.com/Infra-Heroes/heroctl/internal/client"
 	"github.com/Infra-Heroes/heroctl/internal/managed"
 )
@@ -34,6 +36,8 @@ type destroyReport struct {
 	SecretsDeleted []string
 	// Warnings are the texts of the warnings it printed.
 	Warnings []string
+	// TrashUntil is until when all of it can be restored; zero when it was final.
+	TrashUntil time.Time
 }
 
 // databaseDestroyedJSON is the result of db destroy.
@@ -45,11 +49,12 @@ type databaseDestroyedJSON struct {
 	VolumeDeleted     bool     `json:"volume_deleted"`
 	SecretsDeleted    []string `json:"secrets_deleted"`
 	Warnings          []string `json:"warnings"`
+	TrashUntil        *string  `json:"trash_until"`
 }
 
 func newDatabaseDestroyed(database, project string, r destroyReport) databaseDestroyedJSON {
 	return databaseDestroyedJSON{
 		Database: database, Project: project, DeploymentDeleted: true, Volume: r.Volume, VolumeDeleted: r.VolumeDeleted,
-		SecretsDeleted: append([]string{}, r.SecretsDeleted...), Warnings: append([]string{}, r.Warnings...),
+		SecretsDeleted: append([]string{}, r.SecretsDeleted...), Warnings: append([]string{}, r.Warnings...), TrashUntil: timeOrNil(r.TrashUntil),
 	}
 }

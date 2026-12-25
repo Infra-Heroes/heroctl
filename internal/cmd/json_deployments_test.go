@@ -76,7 +76,7 @@ func deploymentCases() []jsonCase {
 		{
 			name: "deployments delete", root: deploymentsCmd, args: []string{"delete", "web", "--project", "app", "--yes"},
 			setup:   func(t *testing.T, a *appAPI) { a.on("DELETE "+webPath, nil) },
-			keys:    ks("app_name", "project", "deleted"),
+			keys:    ks("app_name", "project", "deleted", "trash_until"),
 			fields:  map[string]any{"app_name": "web", "project": "app", "deleted": true},
 			changes: []string{"DELETE " + webPath},
 		},

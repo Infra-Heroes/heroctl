@@ -144,12 +144,16 @@ type sandboxDeletedJSON struct {
 	Name    string `json:"name"`
 	Project string `json:"project"`
 	Deleted bool   `json:"deleted"`
+	// TrashUntil is until when it can be restored; null when it was final.
+	TrashUntil *string `json:"trash_until"`
 }
 
 type sandboxResetJSON struct {
 	Name    string `json:"name"`
 	Project string `json:"project"`
 	Reset   bool   `json:"reset"`
+	// TrashUntil is until when the old disk can be restored; null when it was final.
+	TrashUntil *string `json:"trash_until"`
 }
 
 func sandboxListCmd(deps *Deps) *cobra.Command {
@@ -292,15 +296,16 @@ func confirmRefusal(cmd *cobra.Command, yes bool, noTerminal error, retry string
 func sandboxDeleteCmd(deps *Deps) *cobra.Command {
 	var project string
 	var yes bool
+	var permanent *bool
 	c := &cobra.Command{
 		Use:   "delete <name> --project <project> [--yes]",
-		Short: "Delete a sandbox and everything on its disk",
-		Long: longWithJSON("Delete a sandbox and everything on its disk. This cannot be undone. It asks first; without a terminal it refuses unless --yes is given.",
-			"one object: name, project, deleted (true)."),
+		Short: "Delete a sandbox and its disk (it can be restored for 3 days)",
+		Long: longWithJSON("Delete a sandbox and everything on its disk.\n"+trashHelp(trashTimeSandbox)+"\n\nIt asks first; without a terminal it refuses unless --yes is given.",
+			"one object: name, project, deleted (true), trash_until (null when it was final)."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ok, err := confirmDestructive(cmd, yes, "delete", fmt.Sprintf("Delete sandbox %q and everything on its disk? This cannot be undone.", args[0]),
-				fmt.Sprintf("heroctl sandbox delete %s --project %s --yes", args[0], project))
+			ok, err := confirmDestructive(cmd, yes, "delete", fmt.Sprintf("Delete sandbox %q and everything on its disk? %s", args[0], undoHint(*permanent, trashTimeSandbox)),
+				fmt.Sprintf("heroctl sandbox delete %s --project %s%s", args[0], project, deleteFlags(*permanent)))
 			if err != nil || !ok {
 				return err
 			}
@@ -308,34 +313,39 @@ func sandboxDeleteCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := deps.Client.DeleteDeployment(cmd.Context(), p.ID, args[0]); err != nil {
+			until, err := deps.Client.RemoveDeployment(cmd.Context(), p.ID, args[0], *permanent)
+			if err != nil {
 				return fmt.Errorf("delete sandbox: %w", err)
 			}
 			if jsonMode(cmd) {
-				return writeJSON(cmd, sandboxDeletedJSON{Name: args[0], Project: project, Deleted: true})
+				return writeJSON(cmd, sandboxDeletedJSON{Name: args[0], Project: project, Deleted: true, TrashUntil: timeOrNil(until)})
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q deleted.\n", args[0])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q deleted.\n%s", args[0], restoreHint(until, args[0], project))
 			return nil
 		},
 	}
 	projectFlag(c, &project)
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation")
+	permanent = permanentFlag(c)
 	return markJSON(c)
 }
 
 func sandboxResetCmd(deps *Deps) *cobra.Command {
 	var project string
 	var yes bool
+	var permanent *bool
 	c := &cobra.Command{
 		Use:   "reset <name> --project <project> [--yes]",
 		Short: "Replace a stopped sandbox's disk with a fresh copy of the current base image",
-		Long: longWithJSON(`Delete the sandbox's disk and clone it again from the current base image. Everything
-you changed on the filesystem is lost. Only a stopped sandbox can be reset: stop it first.`,
-			"one object: name, project, reset (true)."),
+		Long: longWithJSON(`Give the sandbox a new disk from the current base image. The old one with everything you
+changed on it goes to the trash; "heroctl trash restore" puts it back for 3 days, and the newest
+10 of a project are kept. --permanent deletes it for good right away. Only a stopped sandbox
+can be reset: stop it first.`,
+			"one object: name, project, reset (true), trash_until (of the old disk; null when it was final)."),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ok, err := confirmDestructive(cmd, yes, "reset", fmt.Sprintf("Reset sandbox %q? Everything on its disk is replaced by a fresh base image.", args[0]),
-				fmt.Sprintf("heroctl sandbox reset %s --project %s --yes", args[0], project))
+			ok, err := confirmDestructive(cmd, yes, "reset", fmt.Sprintf("Reset sandbox %q? Everything on its disk is replaced by a fresh base image. %s", args[0], undoHint(*permanent, trashTimeSandbox)),
+				fmt.Sprintf("heroctl sandbox reset %s --project %s%s", args[0], project, deleteFlags(*permanent)))
 			if err != nil || !ok {
 				return err
 			}
@@ -343,18 +353,20 @@ you changed on the filesystem is lost. Only a stopped sandbox can be reset: stop
 			if err != nil {
 				return err
 			}
-			if err := deps.Client.ResetDeployment(cmd.Context(), p.ID, args[0]); err != nil {
+			until, err := deps.Client.ResetSandbox(cmd.Context(), p.ID, args[0], *permanent)
+			if err != nil {
 				return fmt.Errorf("reset sandbox: %w", err)
 			}
 			if jsonMode(cmd) {
-				return writeJSON(cmd, sandboxResetJSON{Name: args[0], Project: project, Reset: true})
+				return writeJSON(cmd, sandboxResetJSON{Name: args[0], Project: project, Reset: true, TrashUntil: timeOrNil(until)})
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q reset. Start it with: heroctl sandbox start %s --project %s\n", args[0], args[0], project)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sandbox %q reset. Start it with: heroctl sandbox start %s --project %s\n%s", args[0], args[0], project, resetHint(until, args[0], project))
 			return nil
 		},
 	}
 	projectFlag(c, &project)
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation")
+	permanent = permanentFlag(c)
 	return markJSON(c)
 }
 
