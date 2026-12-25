@@ -258,7 +258,7 @@ func (p *deployPlan) env(cur, want map[string]string) {
 func (p *deployPlan) labels(cur, want map[string]string) {
 	if len(want) == 0 {
 		if cur[labelCustomDomains] != "" {
-			p.note("hero.toml has no labels and no custom domains, so the app keeps its own: %s", cur[labelCustomDomains])
+			p.note("hero.toml has no labels and no custom domains, so the app keeps its own: %s (custom_domains = [] removes them)", cur[labelCustomDomains])
 		}
 		return
 	}
@@ -269,6 +269,12 @@ func (p *deployPlan) labels(cur, want map[string]string) {
 		return "label " + k
 	}
 	for _, k := range sortedKeys(want) {
+		if k == labelCustomDomains && want[k] == "" { // custom_domains = []
+			if cur[k] != "" {
+				p.remove(name(k), cur[k])
+			}
+			continue
+		}
 		if have, ok := cur[k]; !ok {
 			p.add(name(k), want[k])
 		} else {

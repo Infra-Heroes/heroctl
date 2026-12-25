@@ -103,7 +103,9 @@ type VolumeConfig struct {
 type AppConfig struct {
 	// Name is the app name used as the public subdomain (e.g. "my-app" → my-app.infra-heroes.de).
 	// Must be lowercase and contain only letters, digits, and hyphens.
-	Name          string   `toml:"name"`
+	Name string `toml:"name"`
+	// CustomDomains are the app's own domains: nil keeps the ones it has, an empty
+	// list removes them.
 	CustomDomains []string `toml:"custom_domains"`
 	// VerifyDomains asks the platform to check that the organisation controls each
 	// custom domain, by a TXT record, before deploying. Off unless set: without it
