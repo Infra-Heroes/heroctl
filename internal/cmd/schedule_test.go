@@ -133,3 +133,11 @@ func TestSchedule_Contradictions(t *testing.T) {
 		t.Error("a refused combination must not reach the server")
 	}
 }
+
+// The server reads a schedule without a zone in Europe/Berlin. The help said
+// UTC, so a start came one or two hours before the expected time.
+func TestScheduleHelpNamesTheServersDefaultZone(t *testing.T) {
+	if f := deploymentsScheduleCmd(&Deps{}).Flags().Lookup("timezone"); f == nil || !strings.Contains(f.Usage, "default Europe/Berlin") {
+		t.Errorf("--timezone = %+v", f)
+	}
+}
