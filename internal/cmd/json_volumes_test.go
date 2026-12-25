@@ -72,7 +72,7 @@ func volumeCases() []jsonCase {
 				a.on("GET "+vols, []map[string]any{volData, volUploads})
 				a.on("DELETE "+vols+"/vol-1", nil)
 			},
-			keys:    ks("volume_id", "name", "project", "destroyed"),
+			keys:    ks("volume_id", "name", "project", "destroyed", "trash_until"),
 			fields:  map[string]any{"volume_id": "vol-1", "name": "data", "project": "app", "destroyed": true},
 			changes: []string{"DELETE " + vols + "/vol-1"},
 		},

@@ -42,7 +42,7 @@ func (c *Client) ListVolumes(ctx context.Context, projectID string) ([]Volume, e
 	return out, nil
 }
 
-// DeleteVolume permanently deletes a volume by its UUID.
+// DeleteVolume deletes a volume into the trash (see RemoveVolume).
 func (c *Client) DeleteVolume(ctx context.Context, projectID, volumeID string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/projects/"+projectID+"/volumes/"+volumeID, nil, nil)
 }

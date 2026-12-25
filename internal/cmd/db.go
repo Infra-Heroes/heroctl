@@ -93,23 +93,26 @@ it was created for, null when unlabeled), status, image (the full image referenc
 func dbDestroyCmd(deps *Deps) *cobra.Command {
 	var projectName string
 	var yes func() bool
+	var permanent *bool
 	cmd := &cobra.Command{
 		Use:   "destroy <database>",
 		Short: "Delete a managed database with its data, volume and secrets",
 		Long: longWithJSON(`Deletes the database deployment, its volume (all data) and its two secrets.
-This cannot be undone. <database> is the name shown by "heroctl db list".
+`+trashHelp(trashTime)+` "heroctl trash restore <database>" brings all of
+it back in one step. <database> is the name shown by "heroctl db list".
 
 `+confirmHelp("the database and its data"),
 			`one object: database, project, deployment_deleted (true), volume (its name,
 null when none was found), volume_deleted, secrets_deleted (the keys of the secrets that were
 deleted), warnings (the texts of the warnings; the volume and the secrets are removed on a
-best-effort basis, a failure there is a warning and does not change the exit status).`),
+best-effort basis, a failure there is a warning and does not change the exit status), trash_until
+(null when it was final).`),
 		Example: `  heroctl db destroy app-db --project app
   heroctl db destroy app-db --project app --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			retry := fmt.Sprintf("heroctl db destroy %s --project %s --yes", args[0], projectName)
+			retry := fmt.Sprintf("heroctl db destroy %s --project %s%s", args[0], projectName, deleteFlags(*permanent))
 			noTerminal := fmt.Errorf("deleting database %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", args[0], projectName, retry)
 			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
 				return err
@@ -132,24 +135,25 @@ best-effort basis, a failure there is a warning and does not change the exit sta
 			if target == nil {
 				return fmt.Errorf("%q is not a managed database of project %q (see: heroctl db list --project %s)", args[0], projectName, projectName)
 			}
-			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Permanently delete database %q with all its data?", target.AppName), noTerminal, retry)
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete database %q with all its data? %s", target.AppName, undoHint(*permanent, trashTime)), noTerminal, retry)
 			if err != nil || !ok {
 				return err
 			}
-			report, err := destroyDatabase(ctx, progressOut(cmd), deps, project.ID, *target)
+			report, err := destroyDatabase(ctx, progressOut(cmd), deps, project.ID, *target, *permanent)
 			if err != nil {
 				return err
 			}
 			if jsonMode(cmd) {
 				return writeJSON(cmd, newDatabaseDestroyed(target.AppName, projectName, report))
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Database %s deleted.\n", target.AppName)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Database %s deleted.\n%s", target.AppName, restoreHint(report.TrashUntil, target.AppName, projectName))
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, true)
+	permanent = permanentFlag(cmd)
 	return markJSON(cmd)
 }
 
@@ -157,13 +161,15 @@ best-effort basis, a failure there is a warning and does not change the exit sta
 // secrets, and reports what it removed. The volume and the secrets are cleaned up on
 // a best-effort basis: once the deployment is gone the database is gone, and a
 // leftover is only clutter. A warning is written to warn as well as reported.
-func destroyDatabase(ctx context.Context, warn io.Writer, deps *Deps, projectID string, target client.Deployment) (destroyReport, error) {
+func destroyDatabase(ctx context.Context, warn io.Writer, deps *Deps, projectID string, target client.Deployment, permanent bool) (destroyReport, error) {
 	var report destroyReport
 	forApp := target.Labels[managed.LabelFor]
 	n := managed.NamesFor(forApp, strings.TrimPrefix(target.AppName, forApp+"-"))
-	if err := deps.Client.DeleteDeployment(ctx, projectID, target.AppName); err != nil {
+	until, err := deps.Client.RemoveDeployment(ctx, projectID, target.AppName, permanent)
+	if err != nil {
 		return report, fmt.Errorf("delete deployment: %w", err)
 	}
+	report.TrashUntil = until
 	if vols, err := deps.Client.ListVolumes(ctx, projectID); err == nil {
 		for _, v := range vols {
 			if v.Name == n.Volume {
@@ -171,7 +177,7 @@ func destroyDatabase(ctx context.Context, warn io.Writer, deps *Deps, projectID 
 					name := v.Name
 					report.Volume = &name
 				}
-				if err := deps.Client.DeleteVolume(ctx, projectID, v.ID); err != nil {
+				if _, err := deps.Client.RemoveVolume(ctx, projectID, v.ID, permanent); err != nil {
 					warning := fmt.Sprintf("Warning: the volume %s was not deleted: %v", v.Name, err)
 					_, _ = fmt.Fprintln(warn, warning)
 					report.Warnings = append(report.Warnings, warning)
@@ -182,7 +188,7 @@ func destroyDatabase(ctx context.Context, warn io.Writer, deps *Deps, projectID 
 		}
 	}
 	for _, k := range []string{n.PasswordKey, n.URLKey} {
-		if err := deps.Client.DeleteSecret(ctx, projectID, k); err == nil {
+		if _, err := deps.Client.RemoveSecret(ctx, projectID, k, permanent); err == nil {
 			report.SecretsDeleted = append(report.SecretsDeleted, k)
 		}
 	}

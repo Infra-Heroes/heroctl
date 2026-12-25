@@ -154,25 +154,28 @@ func deploymentsStopCmd(deps *Deps) *cobra.Command {
 func deploymentsDeleteCmd(deps *Deps) *cobra.Command {
 	var deleteProject string
 	var yes bool
+	var permanent *bool
 	del := &cobra.Command{
 		Use:   "delete <app> --project <project> [--yes]",
-		Short: "Hard-delete a deployment (stops if running, removes all records)",
-		Long: longWithJSON(`Hard-delete an app: stop it and remove it with all its deployments, its alert
-rules and its schedule. This cannot be undone. Its volumes are kept, stay
-available and are still billed; remove them with "heroctl volumes destroy". Its
-scheduled jobs are apps of their own and are kept too; the command names them.
+		Short: "Delete an app (it can be restored for 7 days)",
+		Long: longWithJSON(`Delete an app: stop it and remove it with all its deployments, its alert
+rules and its schedule. `+trashHelp(trashTime)+`
+
+Its volumes are kept, stay available and are still billed; remove them with
+"heroctl volumes destroy". Its scheduled jobs are apps of their own and are kept
+too; the command names them.
 
 In a terminal the command names the app and project and asks first; anything
 but "y" or "yes" (including just Enter) aborts. Without a terminal it refuses
-and sends nothing, unless --yes is given.`, "one object: app_name, project, deleted (true)."),
+and sends nothing, unless --yes is given.`, "one object: app_name, project, deleted (true), trash_until (null when it was final)."),
 		Example: `  heroctl deployments delete web --project shop
   heroctl deployments delete web --project shop --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app := args[0]
-			prompt := fmt.Sprintf("Delete app %q in project %q? This stops it and removes the app with all its deployments; it cannot be undone. Its volumes are kept and still billed (remove them with heroctl volumes destroy).", app, deleteProject)
-			noTerminal := fmt.Errorf("deleting app %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: heroctl deployments delete %s --project %s --yes", app, deleteProject, app, deleteProject)
-			retry := fmt.Sprintf("heroctl deployments delete %s --project %s --yes", app, deleteProject)
+			retry := fmt.Sprintf("heroctl deployments delete %s --project %s%s", app, deleteProject, deleteFlags(*permanent))
+			prompt := fmt.Sprintf("Delete app %q in project %q? This stops it and removes the app with all its deployments. %s Its volumes are kept and still billed (remove them with heroctl volumes destroy).", app, deleteProject, undoHint(*permanent, trashTime))
+			noTerminal := fmt.Errorf("deleting app %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", app, deleteProject, retry)
 			ok, err := confirmDestructiveWith(cmd, yes, prompt, noTerminal, retry)
 			if err != nil || !ok {
 				return err
@@ -181,19 +184,21 @@ and sends nothing, unless --yes is given.`, "one object: app_name, project, dele
 			if err != nil {
 				return err
 			}
-			if err := deps.Client.DeleteDeployment(cmd.Context(), project.ID, app); err != nil {
+			until, err := deps.Client.RemoveDeployment(cmd.Context(), project.ID, app, *permanent)
+			if err != nil {
 				return fmt.Errorf("delete deployment: %w", err)
 			}
 			if jsonMode(cmd) {
-				return writeJSON(cmd, appDeletedJSON{AppName: app, Project: deleteProject, Deleted: true})
+				return writeJSON(cmd, appDeletedJSON{AppName: app, Project: deleteProject, Deleted: true, TrashUntil: timeOrNil(until)})
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deployment %s deleted.\n", app)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deployment %s deleted.\n%s", app, restoreHint(until, app, deleteProject))
 			printJobsLeft(cmd.Context(), cmd.OutOrStdout(), deps, project.ID, app, deleteProject)
 			return nil
 		},
 	}
 	del.Flags().StringVar(&deleteProject, "project", "", "Project name (required)")
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Do not ask for confirmation (for scripts)")
+	permanent = permanentFlag(del)
 	_ = del.MarkFlagRequired("project")
 	return markJSON(del)
 }

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -65,13 +64,13 @@ func projectsCmd(deps *Deps) *cobra.Command {
 	}, "one object: project_id, name, created_at.")
 
 	var deleteYes func() bool
+	var permanent *bool
 	del := withJSON(&cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete a project by name",
-		Long: `Deletes a project with everything in it: it stops and removes all of its apps and
-deletes their history, its secrets and its project tokens. This cannot be undone.
-A project that still has volumes cannot be deleted: remove them first with
-"heroctl volumes destroy", otherwise the server would stop its apps and then refuse.
+		Long: `Deletes a project with everything in it: its apps are stopped and go with
+their volumes, history and secrets. ` + trashHelp(trashTime) + `
+Until then no other project of the organisation can take its name.
 
 ` + confirmHelp("the project and what goes with it"),
 		Example: `  heroctl projects delete shop
@@ -79,7 +78,7 @@ A project that still has volumes cannot be deleted: remove them first with
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			retry := fmt.Sprintf("heroctl projects delete %s --yes", args[0])
+			retry := fmt.Sprintf("heroctl projects delete %s%s", args[0], deleteFlags(*permanent))
 			noTerminal := fmt.Errorf("deleting project %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", args[0], retry)
 			if err := confirmRefusal(cmd, deleteYes(), noTerminal, retry); err != nil {
 				return err
@@ -88,36 +87,24 @@ A project that still has volumes cannot be deleted: remove them first with
 			if err != nil {
 				return err
 			}
-			// hero-api stops every app of the project before the row delete, which a
-			// volume refuses: the apps would be down and the project still there.
-			vols, err := deps.Client.ListVolumes(ctx, p.ID)
-			if err != nil {
-				return fmt.Errorf("list volumes: %w", err)
-			}
-			if len(vols) > 0 {
-				names := make([]string, len(vols))
-				for i, v := range vols {
-					names[i] = v.Name
-				}
-				return fmt.Errorf("project %q still has %d volume(s) (%s); a project with volumes cannot be deleted, and the server would stop its apps before refusing. Remove them first: heroctl volumes destroy <name> --project %s",
-					p.Name, len(vols), strings.Join(names, ", "), p.Name)
-			}
-			prompt := fmt.Sprintf("Delete project %q with everything in it? This stops and removes all of its apps and deletes their history, its secrets and its project tokens; it cannot be undone.", p.Name)
+			prompt := fmt.Sprintf("Delete project %q with everything in it? This stops all of its apps and removes them with their volumes, history and secrets. %s", p.Name, undoHint(*permanent, trashTime))
 			ok, err := confirmDestructiveWith(cmd, deleteYes(), prompt, noTerminal, retry)
 			if err != nil || !ok {
 				return err
 			}
-			if err := deps.Client.DeleteProject(ctx, p.ID); err != nil {
+			until, err := deps.Client.RemoveProject(ctx, p.ID, *permanent)
+			if err != nil {
 				return fmt.Errorf("delete project: %w", err)
 			}
 			if jsonMode(cmd) {
-				return writeJSON(cmd, projectDeletedJSON{ProjectID: p.ID, Name: p.Name, Deleted: true})
+				return writeJSON(cmd, projectDeletedJSON{ProjectID: p.ID, Name: p.Name, Deleted: true, TrashUntil: timeOrNil(until)})
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Project %q deleted.\n", p.Name)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Project %q deleted.\n%s", p.Name, restoreHint(until, p.Name, ""))
 			return nil
 		},
-	}, "one object: project_id, name, deleted (true). Without --yes it refuses, before anything is sent.")
+	}, "one object: project_id, name, deleted (true), trash_until (null when it was final). Without --yes it refuses, before anything is sent.")
 	deleteYes = yesFlag(del, false)
+	permanent = permanentFlag(del)
 
 	projectMembersCmd := projectsMembersCmd(deps)
 	cmd.AddCommand(list, create, get, del, projectMembersCmd)

@@ -463,7 +463,25 @@ Attach high-availability persistent storage volumes to your MicroVM. Every new v
 
 ### Asking before something is deleted
 
-Commands that delete or hand over something ask first, on stderr, naming what goes: `deployments delete`, `projects delete`, `secrets delete`, `teams delete`, `tokens delete`, `tokens revoke-agent`, `notifications delete`, `members remove`, `members invitations revoke`, `members transfer-owner`, `volumes destroy`, `volumes rm`, `volumes snapshots delete` and `restore`, `images delete`, `db destroy`, `sandbox delete` and `reset`, `agents kill`, and `deployments rollback`. Anything but `y` or `yes` (including just Enter) aborts with exit status 0. Without a terminal (a script, CI, closed stdin) they refuse, send nothing, exit non-zero and print the command to run again with `--yes`, which skips the question. `--force` still works on the commands that had it. `projects delete` also refuses while the project has volumes (remove them with `heroctl volumes destroy`).
+Commands that delete or hand over something ask first, on stderr, naming what goes: `trash delete`, `deployments delete`, `projects delete`, `secrets delete`, `teams delete`, `tokens delete`, `tokens revoke-agent`, `notifications delete`, `members remove`, `members invitations revoke`, `members transfer-owner`, `volumes destroy`, `volumes rm`, `volumes snapshots delete` and `restore`, `images delete`, `db destroy`, `sandbox delete` and `reset`, `agents kill`, and `deployments rollback`. Anything but `y` or `yes` (including just Enter) aborts with exit status 0. Without a terminal (a script, CI, closed stdin) they refuse, send nothing, exit non-zero and print the command to run again with `--yes`, which skips the question. `--force` still works on the commands that had it.
+
+### The trash
+
+Volumes, secrets, apps, databases, sandboxes and projects are not gone at once when you delete them. They go to the trash, cost nothing there and can be restored for 7 days. A sandbox, and the disk it had before a reset, stays for 3 days (the newest 10 of each project). After that they are removed for good.
+
+```bash
+heroctl trash list                                   # everything that can be restored; --project for one project
+heroctl trash restore app-db --project my-project    # a database comes back with its volume and secrets
+heroctl trash restore data --project my-project --kind volume --name data-old   # under another name
+heroctl trash restore my-project                     # a project with everything in it
+heroctl trash delete data --project my-project       # remove it for good; asks first
+heroctl volumes destroy data --project my-project --permanent                   # skip the trash
+```
+
+- The name of a deleted volume, secret or app is free again at once. A restore is refused while that name is in use. The name of a deleted project stays taken while it is in the trash.
+- `projects delete` takes the project's volumes along.
+- AI agents and deploy tokens can neither restore nor delete for good.
+- With `--json` the deletes report `trash_until`, null when the delete was final.
 
 ### 5. Secrets
 

@@ -135,20 +135,21 @@ func volumesListCmd(deps *Deps) *cobra.Command {
 func volumesDestroyCmd(deps *Deps) *cobra.Command {
 	var projectName string
 	var yes func() bool
+	var permanent *bool
 
 	cmd := &cobra.Command{
 		Use:   "destroy <name>",
-		Short: "Destroy a volume (permanently deletes the block device)",
-		Long: longWithJSON(`Destroys a volume: its block device and everything on it. This cannot be undone.
-
-`+confirmHelp("the volume and its size"), "one object: volume_id, name, project, destroyed (true)."),
+		Short: "Delete a volume (it can be restored for 7 days)",
+		Long: longWithJSON("Deletes a volume with everything on it and its snapshots. Billing stops at once.\n"+trashHelp(trashTime)+"\n\n"+confirmHelp("the volume and its size"),
+			"one object: volume_id, name, project, destroyed (true), trash_until (null when it was final)."),
 		Example: `  heroctl volumes destroy data --project app
-  heroctl volumes destroy data --project app --yes`,
+  heroctl volumes destroy data --project app --yes
+  heroctl volumes destroy data --project app --permanent`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			name := args[0]
-			retry := fmt.Sprintf("heroctl volumes destroy %s --project %s --yes", name, projectName)
+			retry := fmt.Sprintf("heroctl volumes destroy %s --project %s%s", name, projectName, deleteFlags(*permanent))
 			noTerminal := fmt.Errorf("destroying volume %q in project %q needs confirmation and there is no terminal to ask on; to destroy it, run: %s", name, projectName, retry)
 			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
 				return err
@@ -179,19 +180,20 @@ func volumesDestroyCmd(deps *Deps) *cobra.Command {
 				return fmt.Errorf("volume %q is attached to a deployment — stop the deployment first", name)
 			}
 
-			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Are you sure you want to permanently destroy volume %q (%d GB)?", name, target.SizeGB), noTerminal, retry)
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete volume %q (%d GB)? %s", name, target.SizeGB, undoHint(*permanent, trashTime)), noTerminal, retry)
 			if err != nil || !ok {
 				return err
 			}
 
-			if err := deps.Client.DeleteVolume(ctx, project.ID, target.ID); err != nil {
+			until, err := deps.Client.RemoveVolume(ctx, project.ID, target.ID, *permanent)
+			if err != nil {
 				return fmt.Errorf("destroy volume: %w", err)
 			}
 
 			if jsonMode(cmd) {
-				return writeJSON(cmd, volumeDestroyedJSON{VolumeID: target.ID, Name: name, Project: projectName, Destroyed: true})
+				return writeJSON(cmd, volumeDestroyedJSON{VolumeID: target.ID, Name: name, Project: projectName, Destroyed: true, TrashUntil: timeOrNil(until)})
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q destroyed.\n", name)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Volume %q destroyed.\n%s", name, restoreHint(until, name, projectName))
 			return nil
 		},
 	}
@@ -199,6 +201,7 @@ func volumesDestroyCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, true)
+	permanent = permanentFlag(cmd)
 
 	return markJSON(cmd)
 }

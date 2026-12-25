@@ -120,7 +120,7 @@ func confirmCases() []confirmCase {
 		{
 			name: "db destroy", root: dbCmd, force: true,
 			args:       []string{"destroy", "shop-db", "--project", "app"},
-			prompt:     `Permanently delete database "shop-db" with all its data?`,
+			prompt:     `Delete database "shop-db" with all its data? What is deleted stays in the trash for 7 days (heroctl trash restore brings it back).`,
 			noTerminal: `deleting database "shop-db" in project "app" needs confirmation and there is no terminal to ask on; to delete it, run: heroctl db destroy shop-db --project app --yes`,
 			retry:      "heroctl db destroy shop-db --project app --yes",
 			success:    "Database shop-db deleted.\n",
@@ -130,7 +130,7 @@ func confirmCases() []confirmCase {
 		{
 			name: "volumes destroy", root: volumesCmd, force: true,
 			args:       []string{"destroy", "data", "--project", "app"},
-			prompt:     `Are you sure you want to permanently destroy volume "data" (2 GB)?`,
+			prompt:     `Delete volume "data" (2 GB)? What is deleted stays in the trash for 7 days (heroctl trash restore brings it back).`,
 			noTerminal: `destroying volume "data" in project "app" needs confirmation and there is no terminal to ask on; to destroy it, run: heroctl volumes destroy data --project app --yes`,
 			retry:      "heroctl volumes destroy data --project app --yes",
 			success:    "Volume \"data\" destroyed.\n",
@@ -157,7 +157,7 @@ func confirmCases() []confirmCase {
 		{
 			name: "projects delete", root: projectsCmd, vols: []map[string]any{},
 			args:       []string{"delete", "app"},
-			prompt:     `Delete project "app" with everything in it? This stops and removes all of its apps and deletes their history, its secrets and its project tokens; it cannot be undone.`,
+			prompt:     `Delete project "app" with everything in it? This stops all of its apps and removes them with their volumes, history and secrets. What is deleted stays in the trash for 7 days (heroctl trash restore brings it back).`,
 			noTerminal: `deleting project "app" needs confirmation and there is no terminal to ask on; to delete it, run: heroctl projects delete app --yes`,
 			retry:      "heroctl projects delete app --yes",
 			success:    "Project \"app\" deleted.\n",
@@ -166,7 +166,7 @@ func confirmCases() []confirmCase {
 		{
 			name: "secrets delete", root: secretsCmd,
 			args:       []string{"delete", "DB_URL", "--project", "app"},
-			prompt:     `Delete secret "DB_URL" in project "app"? Its value cannot be recovered.`,
+			prompt:     `Delete secret "DB_URL" in project "app"? What is deleted stays in the trash for 7 days (heroctl trash restore brings it back).`,
 			noTerminal: `deleting secret "DB_URL" in project "app" needs confirmation and there is no terminal to ask on; to delete it, run: heroctl secrets delete DB_URL --project app --yes`,
 			retry:      "heroctl secrets delete DB_URL --project app --yes",
 			success:    "Secret \"DB_URL\" deleted.\n",
@@ -277,7 +277,7 @@ func confirmCases() []confirmCase {
 		{
 			name: "sandbox delete", root: sandboxCmd,
 			args:       []string{"delete", "dev", "--project", "app"},
-			prompt:     `Delete sandbox "dev" and everything on its disk? This cannot be undone.`,
+			prompt:     `Delete sandbox "dev" and everything on its disk? What is deleted stays in the trash for 3 days (heroctl trash restore brings it back).`,
 			noTerminal: `delete needs confirmation and there is no terminal to ask on; run again with --yes`,
 			retry:      "heroctl sandbox delete dev --project app --yes",
 			success:    "Sandbox \"dev\" deleted.\n",
@@ -286,7 +286,7 @@ func confirmCases() []confirmCase {
 		{
 			name: "sandbox reset", root: sandboxCmd,
 			args:       []string{"reset", "dev", "--project", "app"},
-			prompt:     `Reset sandbox "dev"? Everything on its disk is replaced by a fresh base image.`,
+			prompt:     `Reset sandbox "dev"? Everything on its disk is replaced by a fresh base image. What is deleted stays in the trash for 3 days (heroctl trash restore brings it back).`,
 			noTerminal: `reset needs confirmation and there is no terminal to ask on; run again with --yes`,
 			retry:      "heroctl sandbox reset dev --project app --yes",
 			success:    "Sandbox \"dev\" reset. Start it with: heroctl sandbox start dev --project app\n",
@@ -295,7 +295,7 @@ func confirmCases() []confirmCase {
 		{
 			name: "deployments delete", root: deploymentsCmd,
 			args:       []string{"delete", "web", "--project", "app"},
-			prompt:     `Delete app "web" in project "app"? This stops it and removes the app with all its deployments; it cannot be undone. Its volumes are kept and still billed (remove them with heroctl volumes destroy).`,
+			prompt:     `Delete app "web" in project "app"? This stops it and removes the app with all its deployments. What is deleted stays in the trash for 7 days (heroctl trash restore brings it back). Its volumes are kept and still billed (remove them with heroctl volumes destroy).`,
 			noTerminal: `deleting app "web" in project "app" needs confirmation and there is no terminal to ask on; to delete it, run: heroctl deployments delete web --project app --yes`,
 			retry:      "heroctl deployments delete web --project app --yes",
 			success:    "Deployment web deleted.\n",

@@ -86,6 +86,8 @@ type secretDeletedJSON struct {
 	Key     string `json:"key"`
 	Project string `json:"project"`
 	Deleted bool   `json:"deleted"`
+	// TrashUntil is until when it can be restored; null when it was final.
+	TrashUntil *string `json:"trash_until"`
 }
 
 func secretsListCmd(deps *Deps) *cobra.Command {
@@ -141,20 +143,20 @@ func secretsListCmd(deps *Deps) *cobra.Command {
 func secretsDeleteCmd(deps *Deps) *cobra.Command {
 	var projectName string
 	var yes func() bool
+	var permanent *bool
 
 	cmd := &cobra.Command{
 		Use:   "delete <key>",
 		Short: "Delete a secret from a project",
-		Long: longWithJSON(`Deletes a secret of a project. Its value cannot be recovered.
-
-`+confirmHelp("the secret"), "one object: key, project, deleted (true)."),
+		Long: longWithJSON("Deletes a secret of a project. Apps that run keep its value until their next start.\n"+trashHelp(trashTime)+"\n\n"+confirmHelp("the secret"),
+			"one object: key, project, deleted (true), trash_until (null when it was final)."),
 		Example: `  heroctl secrets delete DATABASE_URL --project shop
   heroctl secrets delete DATABASE_URL --project shop --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			key := args[0]
-			retry := fmt.Sprintf("heroctl secrets delete %s --project %s --yes", key, projectName)
+			retry := fmt.Sprintf("heroctl secrets delete %s --project %s%s", key, projectName, deleteFlags(*permanent))
 			noTerminal := fmt.Errorf("deleting secret %q in project %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", key, projectName, retry)
 			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
 				return err
@@ -165,18 +167,19 @@ func secretsDeleteCmd(deps *Deps) *cobra.Command {
 				return err
 			}
 
-			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete secret %q in project %q? Its value cannot be recovered.", key, projectName), noTerminal, retry)
+			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete secret %q in project %q? %s", key, projectName, undoHint(*permanent, trashTime)), noTerminal, retry)
 			if err != nil || !ok {
 				return err
 			}
-			if err := deps.Client.DeleteSecret(ctx, project.ID, key); err != nil {
+			until, err := deps.Client.RemoveSecret(ctx, project.ID, key, *permanent)
+			if err != nil {
 				return fmt.Errorf("delete secret: %w", err)
 			}
 
 			if jsonMode(cmd) {
-				return writeJSON(cmd, secretDeletedJSON{Key: key, Project: projectName, Deleted: true})
+				return writeJSON(cmd, secretDeletedJSON{Key: key, Project: projectName, Deleted: true, TrashUntil: timeOrNil(until)})
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Secret %q deleted.\n", key)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Secret %q deleted.\n%s", key, restoreHint(until, key, projectName))
 			return nil
 		},
 	}
@@ -184,6 +187,7 @@ func secretsDeleteCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
 	_ = cmd.MarkFlagRequired("project")
 	yes = yesFlag(cmd, false)
+	permanent = permanentFlag(cmd)
 
 	return markJSON(cmd)
 }

@@ -35,7 +35,7 @@ func dbCases() []jsonCase {
 				a.on("DELETE "+projPath+"/secrets/SHOP_DB_PASSWORD", nil)
 				a.on("DELETE "+projPath+"/secrets/SHOP_DB_URL", nil)
 			},
-			keys: ks("database", "project", "deployment_deleted", "volume", "volume_deleted", "secrets_deleted", "warnings"),
+			keys: ks("database", "project", "deployment_deleted", "volume", "volume_deleted", "secrets_deleted", "warnings", "trash_until"),
 			fields: map[string]any{"database": "shop-db", "project": "app", "deployment_deleted": true, "volume": "shop-db-data",
 				"volume_deleted": true, "secrets_deleted": []any{"SHOP_DB_PASSWORD", "SHOP_DB_URL"}, "warnings": []any{}},
 			changes: []string{"DELETE " + projPath + "/deployments/shop-db", "DELETE " + projPath + "/volumes/vol-9",

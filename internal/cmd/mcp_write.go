@@ -94,10 +94,10 @@ func (t *mcpTools) createTools() []mcp.Tool {
 			}), "name"),
 			Handler: t.createSandbox},
 		{Name: "reset_sandbox", Destructive: true, Idempotent: true,
-			Description: "Return a stopped sandbox to a fresh disk: call stop_deployment first, then start_deployment afterwards. Everything written inside it is lost; its name, size and env stay. May need a person's approval.",
+			Description: "Return a stopped sandbox to a fresh disk: call stop_deployment first, then start_deployment afterwards. A person can put the old disk back for 3 days; its name, size and env stay. May need a person's approval.",
 			InputSchema: mcpAppSchema(map[string]any{"approval_id": approvalArg}), Handler: t.send(http.MethodPost, "/reset", nil)},
 		{Name: "delete_deployment", Destructive: true, Idempotent: true,
-			Description: "Delete an app or sandbox for good, with its address. Cannot be undone; attached volumes stay. May need a person's approval.",
+			Description: "Delete an app or sandbox. A person can restore it for 7 days (a sandbox 3 days) with heroctl trash or on the platform; attached volumes stay. May need a person's approval.",
 			InputSchema: mcpAppSchema(map[string]any{"approval_id": approvalArg}), Handler: t.send(http.MethodDelete, "", nil)},
 		{Name: "set_env", Idempotent: true,
 			Description: "Change environment variables of a deployment and redeploy it with them. By default the given variables " +

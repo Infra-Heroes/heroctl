@@ -24,11 +24,6 @@ func (c *Client) CreateProject(ctx context.Context, name string) (*Project, erro
 	return &out, c.do(ctx, http.MethodPost, "/api/v1/projects", map[string]string{"name": name}, &out)
 }
 
-// DeleteProject deletes a project by its UUID.
-func (c *Client) DeleteProject(ctx context.Context, projectID string) error {
-	return c.do(ctx, http.MethodDelete, "/api/v1/projects/"+projectID, nil, nil)
-}
-
 // ListDeployments returns all deployments for a project.
 func (c *Client) ListDeployments(ctx context.Context, projectID string) ([]Deployment, error) {
 	var out []Deployment
@@ -105,13 +100,6 @@ func (c *Client) CreateSandbox(ctx context.Context, projectID string, req Create
 		}{"sandbox", req}, &out)
 }
 
-// ResetDeployment re-creates a stopped sandbox's root disk from the current base image.
-func (c *Client) ResetDeployment(ctx context.Context, projectID, appName string) error {
-	return c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/reset",
-		nil, nil)
-}
-
 // StopDeployment stops the active deployment for the named app within a project.
 func (c *Client) StopDeployment(ctx context.Context, projectID, appName string) error {
 	return c.do(ctx, http.MethodPost,
@@ -119,7 +107,7 @@ func (c *Client) StopDeployment(ctx context.Context, projectID, appName string) 
 		nil, nil)
 }
 
-// DeleteDeployment hard-purges a deployment (stops if running, then deletes the DB row).
+// DeleteDeployment deletes an app into the trash (see RemoveDeployment).
 func (c *Client) DeleteDeployment(ctx context.Context, projectID, appName string) error {
 	return c.do(ctx, http.MethodDelete,
 		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName),

@@ -93,7 +93,7 @@ func secretCases() []jsonCase {
 		{
 			name: "secrets delete", root: secretsCmd, args: []string{"delete", "DB_URL", "--project", "app", "--yes"},
 			setup:   func(t *testing.T, a *appAPI) { a.on("DELETE "+projPath+"/secrets/DB_URL", nil) },
-			keys:    ks("key", "project", "deleted"),
+			keys:    ks("key", "project", "deleted", "trash_until"),
 			fields:  map[string]any{"key": "DB_URL", "project": "app", "deleted": true},
 			changes: []string{"DELETE " + projPath + "/secrets/DB_URL"},
 		},
@@ -166,14 +166,14 @@ func sandboxCases() []jsonCase {
 		{
 			name: "sandbox delete", root: sandboxCmd, args: []string{"delete", "dev", "--project", "app", "--yes"},
 			setup:   func(t *testing.T, a *appAPI) { a.on("DELETE "+dev, nil) },
-			keys:    ks("name", "project", "deleted"),
+			keys:    ks("name", "project", "deleted", "trash_until"),
 			fields:  map[string]any{"name": "dev", "project": "app", "deleted": true},
 			changes: []string{"DELETE " + dev},
 		},
 		{
 			name: "sandbox reset", root: sandboxCmd, args: []string{"reset", "dev", "--project", "app", "--yes"},
 			setup:   func(t *testing.T, a *appAPI) { a.on("POST "+dev+"/reset", nil) },
-			keys:    ks("name", "project", "reset"),
+			keys:    ks("name", "project", "reset", "trash_until"),
 			fields:  map[string]any{"name": "dev", "project": "app", "reset": true},
 			changes: []string{"POST " + dev + "/reset"},
 		},
