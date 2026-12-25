@@ -120,7 +120,7 @@ everything but app_name and project is null, enabled is false and removed is tru
 	_ = cmd.MarkFlagRequired("project")
 	cmd.Flags().StringVar(&stop, "stop", "", `Cron expression for stopping, e.g. "0 20 * * 1-5"`)
 	cmd.Flags().StringVar(&start, "start", "", `Cron expression for starting, e.g. "0 7 * * 1-5"`)
-	cmd.Flags().StringVar(&timezone, "timezone", "", "Time zone of the expressions, e.g. Europe/Berlin (default UTC)")
+	cmd.Flags().StringVar(&timezone, "timezone", "", "Time zone of the expressions, e.g. UTC (default Europe/Berlin)")
 	cmd.Flags().BoolVar(&on, "on", false, "Resume a paused schedule")
 	cmd.Flags().BoolVar(&off, "off", false, "Pause the schedule, keeping its times")
 	cmd.Flags().BoolVar(&remove, "remove", false, "Delete the schedule")
@@ -138,7 +138,7 @@ func printSchedule(w io.Writer, app string, s *client.DeploymentSchedule) {
 	}
 	tz := s.Timezone
 	if tz == "" {
-		tz = "UTC"
+		tz = "Europe/Berlin" // the server's default
 	}
 	_, _ = fmt.Fprintf(w, "Schedule of %s (%s, %s):\n", app, state, tz)
 	if s.StopCron != "" {
