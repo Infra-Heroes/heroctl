@@ -85,26 +85,28 @@ func (t *mcpTools) createTools() []mcp.Tool {
 			}), "app", "image"),
 			Handler: t.deployApp},
 		{Name: "create_sandbox", Description: "Create a sandbox: an isolated Linux MicroVM with its own persistent disk, for experiments, " +
-			"builds and AI agents. Billed per hour while it runs. reset_sandbox returns it to a clean disk, delete_deployment removes it.",
+			"builds and AI agents. Billed per hour while it runs. reset_sandbox returns it to a clean disk, delete_deployment removes it. May need a person's approval.",
 			InputSchema: mcpProjSchema(sizes(map[string]any{
-				"name":    mcpStr("Sandbox name, unique in the project: lowercase letters, digits and hyphens"),
-				"disk_gb": mcpInt("Size of the root disk in GB (default 10)"),
-				"env":     envArg,
+				"name":        mcpStr("Sandbox name, unique in the project: lowercase letters, digits and hyphens"),
+				"disk_gb":     mcpInt("Size of the root disk in GB (default 10)"),
+				"env":         envArg,
+				"approval_id": approvalArg,
 			}), "name"),
 			Handler: t.createSandbox},
 		{Name: "reset_sandbox", Destructive: true, Idempotent: true,
-			Description: "Return a stopped sandbox to a fresh disk: call stop_deployment first, then start_deployment afterwards. Everything written inside it is lost; its name, size and env stay.",
-			InputSchema: mcpAppSchema(nil), Handler: t.send(http.MethodPost, "/reset", nil)},
+			Description: "Return a stopped sandbox to a fresh disk: call stop_deployment first, then start_deployment afterwards. Everything written inside it is lost; its name, size and env stay. May need a person's approval.",
+			InputSchema: mcpAppSchema(map[string]any{"approval_id": approvalArg}), Handler: t.send(http.MethodPost, "/reset", nil)},
 		{Name: "delete_deployment", Destructive: true, Idempotent: true,
 			Description: "Delete an app or sandbox for good, with its address. Cannot be undone; attached volumes stay. May need a person's approval.",
 			InputSchema: mcpAppSchema(map[string]any{"approval_id": approvalArg}), Handler: t.send(http.MethodDelete, "", nil)},
 		{Name: "set_env", Idempotent: true,
 			Description: "Change environment variables of a deployment and redeploy it with them. By default the given variables " +
-				"are added or overwritten and all others are kept; unset removes some; replace sends exactly the given set.",
+				"are added or overwritten and all others are kept; unset removes some; replace sends exactly the given set. May need a person's approval.",
 			InputSchema: mcpAppSchema(map[string]any{
-				"env":     envArg,
-				"unset":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of variables to remove"},
-				"replace": mcpBool("true: the deployment gets exactly env, every other variable is removed (default false)"),
+				"env":         envArg,
+				"unset":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of variables to remove"},
+				"replace":     mcpBool("true: the deployment gets exactly env, every other variable is removed (default false)"),
+				"approval_id": approvalArg,
 			}),
 			Handler: t.setEnv},
 		{Name: "set_secret", Idempotent: true,
@@ -117,18 +119,19 @@ func (t *mcpTools) createTools() []mcp.Tool {
 			Handler: t.setSecret},
 		{Name: "scale_deployment", Idempotent: true,
 			Description: "Change the size or instance count of a deployment; it is redeployed with the new values. " +
-				"Only what is given changes. Sandboxes can change only cpu and memory_mb.",
+				"Only what is given changes. Sandboxes can change only cpu and memory_mb. May need a person's approval.",
 			InputSchema: mcpAppSchema(sizes(map[string]any{
 				"min_replicas":  mcpInt("Fewest instances to run"),
 				"max_replicas":  mcpInt("Most instances the autoscaler may start"),
 				"scale_to_zero": mcpBool("Stop when idle and start on the next request"),
+				"approval_id":   approvalArg,
 			})),
 			Handler: t.scale},
 		{Name: "set_domains", Idempotent: true,
 			Description: "Set the custom domains of a public app. Replaces the list; an empty list removes all. " +
-				"Each domain needs a DNS CNAME to the app's hostname first; certificates are issued automatically.",
+				"Each domain needs a DNS CNAME to the app's hostname first; certificates are issued automatically. May need a person's approval.",
 			InputSchema: mcpAppSchema(map[string]any{"domains": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-				"description": "Domains such as www.example.com"}}, "domains"),
+				"description": "Domains such as www.example.com"}, "approval_id": approvalArg}, "domains"),
 			Handler: t.setDomains},
 	}
 }
@@ -292,7 +295,7 @@ func (t *mcpTools) setEnv(ctx context.Context, args map[string]any) (any, error)
 			delete(env, s)
 		}
 	}
-	if err := t.deps.Client.SetDeploymentEnv(ctx, p.ID, app, env); err != nil {
+	if err := t.deps.Client.SetDeploymentEnv(withApproval(ctx, args), p.ID, app, env); err != nil {
 		return nil, err
 	}
 	names := make([]string, 0, len(env))

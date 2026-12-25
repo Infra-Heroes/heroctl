@@ -220,7 +220,7 @@ func TestRevisionsJSON_AnObjectWithTheListUnderRevisions(t *testing.T) {
 	port, path, kind := int32(80), "/index.html", "http"
 	rs := revs()
 	rs[2].RuntimeCaptured, rs[2].Port, rs[2].HealthPath, rs[2].HealthCheckType = true, &port, &path, &kind
-	rs[2].CreatedBy, rs[2].CreatedAt = "sascha", "2026-12-01T10:00:00Z"
+	rs[2].CreatedBy, rs[2].CreatedByEmail, rs[2].CreatedAt = "sascha", "sascha@example.com", "2026-12-01T10:00:00Z"
 	dep := "dep-1"
 	rs[0].DeploymentID = &dep
 	s := &revisionServer{revs: rs, extra: liveInfo(rbTarget, "")}
@@ -239,14 +239,14 @@ func TestRevisionsJSON_AnObjectWithTheListUnderRevisions(t *testing.T) {
 		t.Fatalf("revisions = %d", len(list))
 	}
 	first, last := list[0].(map[string]any), list[2].(map[string]any)
-	revKeys := []string{"revision_id", "deployment_id", "image", "cpu", "memory_mb", "replicas", "live", "created_by", "created_at",
+	revKeys := []string{"revision_id", "deployment_id", "image", "cpu", "memory_mb", "replicas", "live", "created_by", "created_by_email", "created_at",
 		"runtime_captured", "port", "health_path", "health_check_type", "health_check_port"}
 	hasKeys(t, first, revKeys...)
 	hasKeys(t, last, revKeys...)
 	hasFields(t, first, map[string]any{"revision_id": rbLive, "deployment_id": "dep-1", "image": "api.example/org/proj:3", "cpu": float64(1), "memory_mb": float64(256),
-		"replicas": float64(1), "live": true, "created_by": nil, "created_at": nil, "runtime_captured": false, "port": nil, "health_path": nil,
+		"replicas": float64(1), "live": true, "created_by": nil, "created_by_email": nil, "created_at": nil, "runtime_captured": false, "port": nil, "health_path": nil,
 		"health_check_type": nil, "health_check_port": nil})
-	hasFields(t, last, map[string]any{"revision_id": rbTarget, "deployment_id": nil, "live": false, "created_by": "sascha", "created_at": "2026-12-01T10:00:00Z",
+	hasFields(t, last, map[string]any{"revision_id": rbTarget, "deployment_id": nil, "live": false, "created_by": "sascha", "created_by_email": "sascha@example.com", "created_at": "2026-12-01T10:00:00Z",
 		"runtime_captured": true, "port": float64(80), "health_path": "/index.html", "health_check_type": "http", "health_check_port": nil})
 	if r.stderr != "" {
 		t.Errorf("stderr = %q", r.stderr)

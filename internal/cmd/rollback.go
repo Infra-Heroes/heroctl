@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strings"
@@ -51,7 +52,7 @@ about the whole history:
   serving_deployment_id   null when not known, or when the platform is too old to say
   revisions        [] when there are none, else one object per revision, newest first:
                    revision_id, deployment_id, image, cpu, memory_mb, replicas,
-                   live (the revision marked *), created_by, created_at,
+                   live (the revision marked *), created_by, created_by_email, created_at,
                    runtime_captured, port, health_path, health_check_type,
                    health_check_port (null where not captured)
 
@@ -121,6 +122,7 @@ type revisionJSON struct {
 	// Live is the API's mark for the live revision (its "current").
 	Live            bool    `json:"live"`
 	CreatedBy       *string `json:"created_by"`
+	CreatedByEmail  *string `json:"created_by_email"`
 	CreatedAt       *string `json:"created_at"`
 	RuntimeCaptured bool    `json:"runtime_captured"`
 	Port            *int32  `json:"port"`
@@ -142,7 +144,7 @@ func newRevisionsResult(r *client.DeploymentRevisions, app, project string) revi
 	for _, v := range r.Revisions {
 		res.Revisions = append(res.Revisions, revisionJSON{
 			RevisionID: v.ID, DeploymentID: v.DeploymentID, Image: v.Image, CPU: v.CPU, MemoryMB: v.MemoryMB, Replicas: v.Replicas,
-			Live: v.Current, CreatedBy: strOrNil(v.CreatedBy), CreatedAt: strOrNil(v.CreatedAt),
+			Live: v.Current, CreatedBy: strOrNil(v.CreatedBy), CreatedByEmail: strOrNil(v.CreatedByEmail), CreatedAt: strOrNil(v.CreatedAt),
 			RuntimeCaptured: v.RuntimeCaptured, Port: v.Port, HealthPath: v.HealthPath,
 			HealthCheckType: v.HealthCheckType, HealthCheckPort: v.HealthCheckPort,
 		})
@@ -345,7 +347,7 @@ func printRevisions(w io.Writer, r *client.DeploymentRevisions, app, project str
 			mark, live = "*", true
 		}
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\n",
-			mark, shortID(v.ID), shortImage(v.Image), v.CPU, v.MemoryMB, v.Replicas, runtimeText(v), dash(v.CreatedBy), when(v.CreatedAt))
+			mark, shortID(v.ID), shortImage(v.Image), v.CPU, v.MemoryMB, v.Replicas, runtimeText(v), dash(cmp.Or(v.CreatedByEmail, v.CreatedBy)), when(v.CreatedAt))
 	}
 	_ = tw.Flush()
 	if int(r.Total) > len(r.Revisions) {

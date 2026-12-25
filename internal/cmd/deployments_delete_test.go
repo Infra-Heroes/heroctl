@@ -193,3 +193,38 @@ func TestDeploymentsDelete_HelpDocumentsYes(t *testing.T) {
 		t.Errorf("Long does not explain the no-terminal refusal: %q", c.Long)
 	}
 }
+
+// The scheduled jobs of an app are deployments of their own: they outlive it, so
+// the command names them.
+func TestDeploymentsDelete_NamesTheJobsThatStay(t *testing.T) {
+	run := func(t *testing.T, list string, status int) string {
+		t.Helper()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/api/v1/projects":
+				_, _ = io.WriteString(w, `[{"id":"proj-42","name":"shop"}]`)
+			case r.Method == http.MethodGet:
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, list)
+			}
+		}))
+		defer srv.Close()
+		out, _, err := runDeploymentsDelete(t, srv, "", "web", "--project", "shop", "--yes")
+		if err != nil || !strings.Contains(out, "web") {
+			t.Fatalf("out %q, err %v", out, err)
+		}
+		return out
+	}
+	const jobs = `[{"app_name":"web-nightly","labels":{"hero-job-for":"web","hero-job-name":"nightly","hero-job-schedule":"0 3 * * *"}},
+		{"app_name":"api-nightly","labels":{"hero-job-for":"api","hero-job-schedule":"0 3 * * *"}}]`
+	const hint = "heroctl deployments delete web-nightly --project shop"
+	if out := run(t, jobs, http.StatusOK); !strings.Contains(out, hint) || strings.Contains(out, "api-nightly") {
+		t.Errorf("out = %q, want the app's own job and no other", out)
+	}
+	if out := run(t, `[]`, http.StatusOK); strings.Contains(out, "jobs") {
+		t.Errorf("no jobs, no hint: %q", out)
+	}
+	if out := run(t, `{}`, http.StatusInternalServerError); strings.Contains(out, "jobs") {
+		t.Errorf("a list that fails is no reason to complain: %q", out)
+	}
+}

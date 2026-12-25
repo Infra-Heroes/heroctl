@@ -21,6 +21,11 @@ func TestMCPCreateTools(t *testing.T) {
 		{"set_domains", map[string]any{"project": "web", "app": "api", "domains": []any{"a.de"}}, `"ok": true`, `PUT /api/v1/projects/p1/deployments/api/domains  {"domains":["a.de"]}`},
 		{"set_secret", map[string]any{"project": "web", "name": "K", "value": "v"}, `"use_as": "secret:K"`, `POST /api/v1/projects/p1/secrets`},
 		{"set_env", map[string]any{"project": "web", "app": "api", "env": map[string]any{"C": "3"}, "unset": []any{"A"}}, `"C"`, `{"env":{"B":"secret:B","C":"3"}}`},
+		{"create_sandbox", map[string]any{"project": "web", "name": "b2", "approval_id": "a9"}, `"kind": "sandbox"`, "/p1/deployments a9"},
+		{"reset_sandbox", map[string]any{"project": "web", "app": "box", "approval_id": "a9"}, `"ok": true`, "/box/reset a9"},
+		{"scale_deployment", map[string]any{"project": "web", "app": "api", "cpu": 2, "approval_id": "a9"}, `"ok": true`, "/api/resources a9"},
+		{"set_domains", map[string]any{"project": "web", "app": "api", "domains": []any{}, "approval_id": "a9"}, `"ok": true`, "/api/domains a9"},
+		{"set_env", map[string]any{"project": "web", "app": "api", "replace": true, "approval_id": "a9"}, `"ok": true`, "/api/env a9"},
 		{"set_env", map[string]any{"project": "web", "app": "api", "replace": true}, `"ok": true`, `{"env":{}}`},
 	} {
 		f := &fakeAPI{}
@@ -69,6 +74,17 @@ func TestMCPCreateToolErrors(t *testing.T) {
 		text, isErr := mcpCall(t, deps, true, c.only, c.tool, c.args)
 		if !isErr || !strings.Contains(text, c.want) {
 			t.Errorf("%s %v = %q (error %v), want an error with %q", c.tool, c.args, text, isErr, c.want)
+		}
+	}
+}
+
+// A tool whose call can wait for a person has to take the answer, or the agent
+// asks for ever.
+func TestMCPToolsThatNeedApprovalTakeIt(t *testing.T) {
+	for _, tool := range (&mcpTools{}).createTools() {
+		props, _ := tool.InputSchema["properties"].(map[string]any)
+		if _, takes := props["approval_id"]; !takes && strings.Contains(tool.Description, "person's approval") {
+			t.Errorf("%s may need an approval and does not take approval_id", tool.Name)
 		}
 	}
 }
