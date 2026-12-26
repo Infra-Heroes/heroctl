@@ -90,7 +90,8 @@ func deploymentIDOf(ctx context.Context, deps *Deps, projectID, nameOrID string)
 	if err != nil {
 		return nameOrID
 	}
-	for _, d := range all {
+	// The platform lists every version of an app, the oldest first.
+	for _, d := range latestDeployments(all) {
 		if d.AppName == nameOrID {
 			return d.ID
 		}
