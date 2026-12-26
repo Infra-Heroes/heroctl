@@ -88,7 +88,7 @@ func (t *mcpTools) createTools() []mcp.Tool {
 			"builds and AI agents. Billed per hour while it runs. reset_sandbox returns it to a clean disk, delete_deployment removes it. May need a person's approval.",
 			InputSchema: mcpProjSchema(sizes(map[string]any{
 				"name":        mcpStr("Sandbox name, unique in the project: lowercase letters, digits and hyphens"),
-				"disk_gb":     mcpInt("Size of the root disk in GB (default 10)"),
+				"disk_gb":     mcpInt("Size of the root disk in GB (default 20)"),
 				"env":         envArg,
 				"approval_id": approvalArg,
 			}), "name"),
