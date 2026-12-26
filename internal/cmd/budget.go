@@ -115,7 +115,12 @@ func budgetRmCmd(deps *Deps) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			what, res := "The organisation", budgetRemovedJSON{Scope: "org", Removed: true}
+			// The amount is read first: once removed, nobody could look it up again.
+			var was *int64
 			if project == "" {
+				if b, err := deps.Client.GetOrgBudget(cmd.Context()); err == nil && b.LimitMicroEUR > 0 {
+					was = &b.LimitMicroEUR
+				}
 				if _, err := deps.Client.SetOrgBudget(cmd.Context(), 0); err != nil {
 					return fmt.Errorf("remove budget: %w", err)
 				}
@@ -123,6 +128,9 @@ func budgetRmCmd(deps *Deps) *cobra.Command {
 				p, err := resolveProject(cmd.Context(), deps, project)
 				if err != nil {
 					return err
+				}
+				if b, err := deps.Client.GetProjectBudget(cmd.Context(), p.ID); err == nil {
+					was = b.LimitMicroEUR
 				}
 				if err := deps.Client.DeleteProjectBudget(cmd.Context(), p.ID); err != nil {
 					return fmt.Errorf("remove project budget: %w", err)
@@ -132,7 +140,11 @@ func budgetRmCmd(deps *Deps) *cobra.Command {
 			if jsonMode(cmd) {
 				return writeJSON(cmd, res)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s has no budget any more.\n", what)
+			if was == nil {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s has no budget.\n", what)
+				return nil
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s has no budget any more. It was %s EUR.\n", what, formatEuro(*was))
 			return nil
 		},
 	}

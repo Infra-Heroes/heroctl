@@ -125,6 +125,40 @@ func TestLogsHistoryPassesTheWindowAndPrintsLinesWithTime(t *testing.T) {
 	}
 }
 
+// An app that wrote nothing and an app that does not exist have the same empty
+// history; only the second is a mistake.
+func TestLogsHistoryOfAnUnknownApp(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/projects":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "proj-1", "name": "demo"}})
+		case strings.HasSuffix(r.URL.Path, "/logs/history"):
+			_, _ = w.Write([]byte(`{"from":"2026-11-16T10:00:00Z","to":"2026-11-16T12:00:00Z","lines":[]}`))
+		case strings.HasSuffix(r.URL.Path, "/deployments/quiet"):
+			_, _ = w.Write([]byte(`{"app_name":"quiet"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"deployment not found"}`))
+		}
+	}))
+	defer srv.Close()
+	run := func(app string) (string, error) {
+		var errOut bytes.Buffer
+		cmd := logsCmd(newTestDeps(srv))
+		cmd.SetErr(&errOut)
+		cmd.SetArgs([]string{app, "--project", "demo", "--since", "1h"})
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		err := cmd.Execute()
+		return errOut.String(), err
+	}
+	if said, err := run("quiet"); err != nil || !strings.Contains(said, "no log lines between") {
+		t.Errorf("quiet app: %v %q", err, said)
+	}
+	if _, err := run("typo"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("unknown app: %v", err)
+	}
+}
+
 func TestLogsHistoryCannotFollow(t *testing.T) {
 	srv := logsTestServer(t, "")
 	defer srv.Close()
