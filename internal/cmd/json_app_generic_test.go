@@ -211,6 +211,9 @@ func TestAppText_DefaultOutputIsUnchanged(t *testing.T) {
 
 // The three outputs the TUI reads by position or by header must stay byte for byte.
 func TestAppText_TheTablesTheTUIParsesAreByteExact(t *testing.T) {
+	old := time.Local
+	time.Local = time.UTC // volumes ls shows local times
+	t.Cleanup(func() { time.Local = old })
 	for _, tc := range []struct {
 		name string
 		args []string

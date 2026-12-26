@@ -37,6 +37,9 @@ func TestParseRule(t *testing.T) {
 			t.Errorf("parseRule(%q) must fail", bad)
 		}
 	}
+	if _, err := parseRule("https://pypi.org/simple"); err == nil || !strings.Contains(err.Error(), "for example pypi.org:443") {
+		t.Errorf("a web address: %v", err)
+	}
 }
 
 func TestEditRules(t *testing.T) {

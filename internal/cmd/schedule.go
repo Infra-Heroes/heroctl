@@ -100,7 +100,7 @@ everything but app_name and project is null, enabled is false and removed is tru
 				if jsonMode(cmd) {
 					return writeJSON(cmd, newScheduleJSON(app, projectName, got))
 				}
-				printSchedule(cmd.OutOrStdout(), app, got)
+				printSchedule(cmd.OutOrStdout(), app, projectName, got)
 				return nil
 
 			default:
@@ -111,7 +111,7 @@ everything but app_name and project is null, enabled is false and removed is tru
 				if jsonMode(cmd) {
 					return writeJSON(cmd, newScheduleJSON(app, projectName, got))
 				}
-				printSchedule(cmd.OutOrStdout(), app, got)
+				printSchedule(cmd.OutOrStdout(), app, projectName, got)
 				return nil
 			}
 		},
@@ -127,9 +127,9 @@ everything but app_name and project is null, enabled is false and removed is tru
 	return markJSON(cmd)
 }
 
-func printSchedule(w io.Writer, app string, s *client.DeploymentSchedule) {
+func printSchedule(w io.Writer, app, project string, s *client.DeploymentSchedule) {
 	if s.StopCron == "" && s.StartCron == "" {
-		_, _ = fmt.Fprintf(w, "%s has no schedule. Set one with: heroctl deployments schedule %s --project <project> --stop \"0 20 * * *\" --start \"0 7 * * *\"\n", app, app)
+		_, _ = fmt.Fprintf(w, "%s has no schedule. Set one with: heroctl deployments schedule %s --project %s --stop \"0 20 * * *\" --start \"0 7 * * *\"\n", app, app, project)
 		return
 	}
 	state := "active"

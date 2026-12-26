@@ -237,7 +237,7 @@ Example:
 			}
 			var rev *client.DeploymentRevision
 			if len(args) == 2 {
-				rev, err = pickRevision(got.Revisions, args[1])
+				rev, err = pickRevision(got.Revisions, args[1], args[0], projectName)
 			} else {
 				rev, err = defaultRevision(got, app, projectName)
 			}
@@ -313,7 +313,7 @@ func defaultRevision(got *client.DeploymentRevisions, app, project string) (*cli
 // pickRevision finds the revision a name stands for in a history that comes newest
 // first: an id or the end of one. Choosing one when no name is given is
 // defaultRevision's job, which asks the API.
-func pickRevision(revs []client.DeploymentRevision, want string) (*client.DeploymentRevision, error) {
+func pickRevision(revs []client.DeploymentRevision, want, app, project string) (*client.DeploymentRevision, error) {
 	if want == "" {
 		return nil, fmt.Errorf("no revision given")
 	}
@@ -329,7 +329,7 @@ func pickRevision(revs []client.DeploymentRevision, want string) (*client.Deploy
 	}
 	switch len(found) {
 	case 0:
-		return nil, fmt.Errorf("no revision ends with %q; list them with: heroctl deployments revisions <app> --project <project>", want)
+		return nil, fmt.Errorf("no revision ends with %q; list them with: heroctl deployments revisions %s --project %s", want, app, project)
 	case 1:
 		return found[0], nil
 	default:

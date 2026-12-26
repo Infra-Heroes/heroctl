@@ -238,7 +238,7 @@ func printListing(w io.Writer, out string) error {
 		if e.Kind == "dir" {
 			shown = "-"
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", e.Kind, shown, e.Modified.Format("2006-01-02 15:04"), e.Name)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", e.Kind, shown, e.Modified.Local().Format("2006-01-02 15:04"), e.Name)
 	}
 	return tw.Flush()
 }

@@ -145,7 +145,7 @@ func TestCNAMECheckNamesTheProblem(t *testing.T) {
 
 func TestPrintChallengeShowsTheCNAME(t *testing.T) {
 	var b strings.Builder
-	printChallenge(&b, &client.DomainChallenge{Domain: "www.example.org", Verified: true})
+	printChallenge(&b, &client.DomainChallenge{Domain: "www.example.org", Verified: true}, "app")
 	if !strings.Contains(b.String(), "CNAME  www.example.org  ingress.infra-heroes.de.") || !strings.Contains(b.String(), "is verified") {
 		t.Errorf("output: %s", b.String())
 	}
