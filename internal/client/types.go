@@ -175,4 +175,6 @@ type SignupRequest struct {
 type SignupResponse struct {
 	Org     Org     `json:"org"`
 	Project Project `json:"project"`
+	// ConfirmEmailSent: the address has to be confirmed first, the link is on its way.
+	ConfirmEmailSent bool `json:"confirm_email_sent"`
 }

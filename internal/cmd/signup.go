@@ -64,6 +64,9 @@ func signupCmd() *cobra.Command {
 			fmt.Printf("\nAccount created successfully.\n")
 			fmt.Printf("Org:     %s (ID: %s)\n", resp.Org.Name, resp.Org.ID)
 			fmt.Printf("Project: %s (ID: %s)\n", resp.Project.Name, resp.Project.ID)
+			if resp.ConfirmEmailSent {
+				fmt.Printf("\nWe sent a mail to %s. Open the link in it to confirm the address.\n", email)
+			}
 			fmt.Println("\nRun 'heroctl login' to authenticate.")
 			return nil
 		},
