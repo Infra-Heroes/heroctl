@@ -19,6 +19,9 @@ func resolveProject(ctx context.Context, deps *Deps, projectName string) (*clien
 			return &projects[i], nil
 		}
 	}
-	return nil, fmt.Errorf("project %q not found — create it first with: heroctl projects create %s",
-		projectName, projectName)
+	names := make([]string, len(projects))
+	for i := range projects {
+		names[i] = projects[i].Name
+	}
+	return nil, projectNotFound(projectName, names)
 }

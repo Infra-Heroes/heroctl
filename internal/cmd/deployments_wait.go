@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -17,9 +18,9 @@ func deploymentsWaitCmd(deps *Deps) *cobra.Command {
 	var projectName string
 	timeout := defaultWaitTimeout
 	cmd := &cobra.Command{
-		Use:   "wait <deployment-id>",
+		Use:   "wait <app|deployment-id>",
 		Short: "Wait until a deployment is ready (resume the wait of a deploy)",
-		Long: `wait polls one deployment, by the ID heroctl deploy printed, until it is ready,
+		Long: `wait polls one deployment, by its app name or the ID heroctl deploy printed, until it is ready,
 over, or --timeout (default 5m) has run out. It only reads: nothing is submitted,
 restarted or changed, so it is safe to run again and again, from another shell or
 after the first wait was interrupted.
@@ -34,6 +35,9 @@ after the first wait was interrupted.
           becomes says nothing about this one; the message names the newer ID.
   stopped, staged, discarded  it will not become ready on its own.
   Every one of these, and a timeout, exits non-zero.
+
+A name stands for the current deployment of that app. To wait for one particular
+deploy, give its ID: a newer deploy does not take its place.
 
 The ID is looked up in the given project only. One from another project, or one
 that does not exist, is reported as not found.
@@ -65,7 +69,8 @@ A deployment that is not found, or that may not be read, is an error without a r
 			if err != nil {
 				return err
 			}
-			return runWait(cmd.Context(), deps, cmd, waitTarget{ID: args[0], ProjectID: project.ID, Project: projectName}, timeout)
+			id := deploymentIDOf(cmd.Context(), deps, project.ID, args[0])
+			return runWait(cmd.Context(), deps, cmd, waitTarget{ID: id, ProjectID: project.ID, Project: projectName}, timeout)
 		},
 	}
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name (required)")
@@ -73,6 +78,27 @@ A deployment that is not found, or that may not be read, is an error without a r
 	_ = cmd.MarkFlagRequired("project")
 	return markJSON(cmd)
 }
+
+// deploymentIDOf turns the name of an app into the ID of its current deployment.
+// Whatever is no app of the project is left as it is: the platform then says that
+// there is no such deployment, or why it cannot be asked.
+func deploymentIDOf(ctx context.Context, deps *Deps, projectID, nameOrID string) string {
+	if deploymentID.MatchString(nameOrID) {
+		return nameOrID
+	}
+	all, err := deps.Client.ListDeployments(ctx, projectID)
+	if err != nil {
+		return nameOrID
+	}
+	for _, d := range all {
+		if d.AppName == nameOrID {
+			return d.ID
+		}
+	}
+	return nameOrID
+}
+
+var deploymentID = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 
 func runWait(ctx context.Context, deps *Deps, cmd *cobra.Command, t waitTarget, timeout time.Duration) error {
 	// Ctrl-C ends the wait only; the deployment is not ours to stop.

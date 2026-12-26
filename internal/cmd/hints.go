@@ -20,7 +20,7 @@ func showUsageOnWrongArgs(cmd *cobra.Command) {
 	}
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if err := check(cmd, args); err != nil {
-			return fmt.Errorf("%w\n\nUsage:\n  %s", err, cmd.UseLine())
+			return fmt.Errorf("%w\n\nUsage:\n  %s", argumentProblem(cmd, args, err), cmd.UseLine())
 		}
 		return nil
 	}
@@ -44,6 +44,10 @@ var otherNames = map[string]string{
 // error: the same word one level down ("env" is "deployments env"), or the name
 // it has here. Cobra itself only suggests names spelled alike.
 func withHint(root *cobra.Command, err error) error {
+	err = requiredFlagProblem(err)
+	if unknownApp.MatchString(err.Error()) {
+		return fmt.Errorf("%w\n\nSee the apps of a project with: heroctl deployments list --project PROJECT", err)
+	}
 	m := unknownCommand.FindStringSubmatch(err.Error())
 	if m == nil || strings.Contains(err.Error(), "Did you mean") {
 		return err
