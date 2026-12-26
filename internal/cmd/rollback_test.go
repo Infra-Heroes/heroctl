@@ -44,7 +44,7 @@ func TestPickRevision(t *testing.T) {
 		{"too short", "d4", revs(), "", "too short"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := pickRevision(tc.revs, tc.want)
+			got, err := pickRevision(tc.revs, tc.want, "web", "app")
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want it to contain %q", err, tc.wantErr)

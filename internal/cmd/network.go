@@ -51,6 +51,10 @@ project as a whole; "show" says so.`,
 func parseRule(s string) (client.EgressRule, error) {
 	s = strings.TrimSpace(s)
 	var r client.EgressRule
+	if _, rest, isURL := strings.Cut(s, "://"); isURL {
+		host, _, _ := strings.Cut(rest, "/")
+		return r, fmt.Errorf("%q is a web address: give the host and the port, for example %s:443", s, host)
+	}
 	for _, p := range []string{"tcp", "udp"} {
 		if strings.HasSuffix(strings.ToLower(s), "/"+p) {
 			r.Proto, s = p, s[:len(s)-len(p)-1]

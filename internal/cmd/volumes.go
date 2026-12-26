@@ -177,7 +177,7 @@ func volumesDestroyCmd(deps *Deps) *cobra.Command {
 			}
 
 			if target.Status == "attached" {
-				return fmt.Errorf("volume %q is attached to a deployment — stop the deployment first", name)
+				return fmt.Errorf("volume %q belongs to an app, also while that app is stopped; take it out of the app's hero.toml and deploy, or delete the app (heroctl volumes list --project %s shows which)", name, projectName)
 			}
 
 			ok, err := confirmDestructiveWith(cmd, yes(), fmt.Sprintf("Delete volume %q (%d GB)? %s", name, target.SizeGB, undoHint(*permanent, trashTime)), noTerminal, retry)

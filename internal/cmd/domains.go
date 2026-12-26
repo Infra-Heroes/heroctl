@@ -65,7 +65,7 @@ func domainsChallengeCmd(deps *Deps) *cobra.Command {
 			if jsonMode(cmd) {
 				return writeJSON(cmd, newChallengeJSON(c, projectName))
 			}
-			printChallenge(cmd.OutOrStdout(), c)
+			printChallenge(cmd.OutOrStdout(), c, projectName)
 			return nil
 		},
 	}
@@ -95,7 +95,7 @@ func domainsVerifyCmd(deps *Deps) *cobra.Command {
 				return writeJSON(cmd, domainVerifiedJSON{challengeJSON: newChallengeJSON(c, projectName), CNAME: newCNAMEJSON(checkCNAME(ctx, args[0]))})
 			}
 			out := cmd.OutOrStdout()
-			printChallenge(out, c)
+			printChallenge(out, c, projectName)
 			printCNAMECheck(ctx, out, args[0])
 			return nil
 		},
@@ -117,7 +117,7 @@ func isApex(domain string) bool {
 	return len(strings.Split(strings.Trim(domain, "."), ".")) < 3
 }
 
-func printChallenge(w io.Writer, c *client.DomainChallenge) {
+func printChallenge(w io.Writer, c *client.DomainChallenge, project string) {
 	_, _ = fmt.Fprintf(w, "Point it at the platform (if not done yet):\n\n  CNAME  %s  %s\n\n", c.Domain, IngressHost)
 	if c.Verified {
 		_, _ = fmt.Fprintf(w, "%s is verified.\n", c.Domain)
@@ -125,7 +125,7 @@ func printChallenge(w io.Writer, c *client.DomainChallenge) {
 	}
 	_, _ = fmt.Fprintf(w, "%s is not verified yet. Add this record at your DNS provider:\n\n", c.Domain)
 	_, _ = fmt.Fprintf(w, "  %s  %s  %s\n\n", c.RecordType, c.RecordName, c.RecordValue)
-	_, _ = fmt.Fprintf(w, "then run: heroctl domains verify %s --project <project>\n", c.Domain)
+	_, _ = fmt.Fprintf(w, "then run: heroctl domains verify %s --project %s\n", c.Domain, project)
 }
 
 // The states of a CNAME check: the five branches of printCNAMECheck.
