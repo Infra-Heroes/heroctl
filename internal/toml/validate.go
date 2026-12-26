@@ -82,6 +82,14 @@ func decodeProblem(err error) string {
 	line, _ := de.Position()
 	msg := strings.TrimPrefix(de.Error(), "toml: ")
 	if m := typeMismatch.FindStringSubmatch(de.Error()); m != nil && len(de.Key()) > 0 {
+		key := strings.Join(de.Key(), ".")
+		if strings.HasSuffix(m[2], "Config") { // one of the structs in hero.go: a section of the file
+			header := "[" + key + "]"
+			if strings.HasPrefix(m[2], "[]") {
+				header = "[" + header + "]"
+			}
+			return fmt.Sprintf("line %d: %s is a section: write %s on a line of its own and its settings below it", line, key, header)
+		}
 		msg = fmt.Sprintf("%s must be %s, not %s", strings.Join(de.Key(), "."), wantedType(m[2]), articled(m[1]))
 	}
 	return fmt.Sprintf("line %d: %s", line, msg)

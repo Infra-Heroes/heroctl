@@ -67,7 +67,7 @@ func approvalsListCmd(deps *Deps) *cobra.Command {
 
 func approvalsGetCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "get ID",
+		Use:   "get <id>",
 		Short: "Show one request and whether it was decided",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -87,7 +87,7 @@ func approvalsGetCmd(deps *Deps) *cobra.Command {
 
 func approvalsDecideCmd(deps *Deps, decision, short string) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   decision + " ID",
+		Use:   decision + " <id>",
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -108,7 +108,7 @@ func approvalsDecideCmd(deps *Deps, decision, short string) *cobra.Command {
 // agentsApprovalCmd switches the approval requirement of one agent.
 func agentsApprovalCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "approval NAME on|off",
+		Use:   "approval <name> on|off",
 		Short: "Require a person for the agent's deploy, rollback, stop and deletes",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {

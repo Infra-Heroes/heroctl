@@ -23,7 +23,7 @@ func runRoot(t *testing.T, args ...string) error {
 func TestWrongArgumentsNameTheRightOnes(t *testing.T) {
 	for _, args := range [][]string{{"logs"}, {"deployments", "restart"}} {
 		got := runRoot(t, args...).Error()
-		if !strings.Contains(got, "accepts 1 arg(s), received 0") || !strings.Contains(got, "Usage:\n  heroctl "+strings.Join(args, " ")+" <") {
+		if !strings.Contains(got, "missing <app>") || !strings.Contains(got, "Usage:\n  heroctl "+strings.Join(args, " ")+" <") {
 			t.Errorf("%v: %q", args, got)
 		}
 	}

@@ -102,7 +102,7 @@ func workspaceCreateCmd() *cobra.Command {
 	var ws workspace.Workspace
 	var use bool
 	cmd := &cobra.Command{
-		Use:   "create NAME",
+		Use:   "create <name>",
 		Short: "Create a workspace (then: heroctl workspace use NAME && heroctl login)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -143,7 +143,7 @@ func workspaceCreateCmd() *cobra.Command {
 
 func workspaceUseCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "use NAME",
+		Use:   "use <name>",
 		Short: "Make a workspace the active one",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -194,7 +194,7 @@ func workspaceCurrentCmd() *cobra.Command {
 func workspaceSetCmd() *cobra.Command {
 	var project, server string
 	cmd := &cobra.Command{
-		Use:   "set NAME",
+		Use:   "set <name>",
 		Short: "Change a workspace's default project or server",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -229,7 +229,7 @@ func workspaceSetCmd() *cobra.Command {
 
 func workspaceDeleteCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "delete NAME",
+		Use:   "delete <name>",
 		Short: "Delete a workspace and its login",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

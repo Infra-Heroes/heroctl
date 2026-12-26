@@ -28,7 +28,11 @@ type Deps struct {
 // Execute is the entry point called from main.
 func Execute() {
 	root := newRootCmd()
-	if err := root.Execute(); err != nil {
+	err := checkSubcommand(root, os.Args[1:])
+	if err == nil {
+		err = root.Execute()
+	}
+	if err != nil {
 		var exit *ExitCodeError
 		if errors.As(err, &exit) {
 			os.Exit(exit.Code)
@@ -128,6 +132,7 @@ func newRootCmd() *cobra.Command {
 
 	registerCompletions(root, &deps)
 	showUsageOnWrongArgs(root)
+	root.SetFlagErrorFunc(flagProblem)
 	addJSONFlag(root)
 	applyJSONExceptions(root)
 	root.Long = root.Short + "\n\n" + jsonHelp()
