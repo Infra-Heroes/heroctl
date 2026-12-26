@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 func logsCmd(deps *Deps) *cobra.Command {
@@ -62,7 +65,7 @@ newest N lines of the window; without it at most 5000 are returned.`,
 			}
 			body, err := deps.Client.StreamLogs(cmd.Context(), proj.ID, args[0], follow)
 			if err != nil {
-				return fmt.Errorf("logs: %w", err)
+				return noInstanceHint(fmt.Errorf("logs: %w", err), args[0], project)
 			}
 			defer func() { _ = body.Close() }()
 
@@ -89,6 +92,16 @@ newest N lines of the window; without it at most 5000 are returned.`,
 	cmd.Flags().StringVar(&until, "until", "", "Show the history up to here (default now)")
 	cmd.Flags().StringVar(&grep, "grep", "", "Show only lines that match this regular expression")
 	return cmd
+}
+
+// noInstanceHint points to the history where there is no instance to read from:
+// an app that was stopped a while ago, and every job once its run has ended.
+func noInstanceHint(err error, app, project string) error {
+	var status *client.StatusError
+	if !errors.As(err, &status) || (status.Code != http.StatusGone && !strings.Contains(status.Message, "no instance")) {
+		return err
+	}
+	return fmt.Errorf("%w\nWhat it logged earlier: heroctl logs %s --project %s --since 24h", err, app, project)
 }
 
 func compileGrep(pattern string) (*regexp.Regexp, error) {

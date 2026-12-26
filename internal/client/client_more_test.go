@@ -111,7 +111,7 @@ func TestStreamLogs_ReturnsTheBodyAndTheFollowFlag(t *testing.T) {
 
 func TestStreamLogs_ServerErrorIsReported(t *testing.T) {
 	c, _ := serve(t, 500, `{"error":"no running allocation"}`)
-	if _, err := c.StreamLogs(context.Background(), "p1", "web", false); err == nil || !strings.Contains(err.Error(), "500") {
+	if _, err := c.StreamLogs(context.Background(), "p1", "web", false); err == nil || !strings.Contains(err.Error(), "no running allocation") {
 		t.Errorf("err = %v", err)
 	}
 }

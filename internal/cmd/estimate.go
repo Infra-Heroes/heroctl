@@ -34,7 +34,7 @@ is not in hero.toml; with --project the volumes the project has are counted too.
 			}
 			raw, err := os.ReadFile(file) // #nosec G304 -- reading the file the user named is the command
 			if err != nil {
-				return fmt.Errorf("read hero.toml: %w", err)
+				return missingHeroFile(err, file)
 			}
 			cfg, _, err := checkHeroFile(cmd.ErrOrStderr(), file, bytes.NewReader(raw))
 			if err != nil {

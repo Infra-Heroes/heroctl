@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,7 +60,7 @@ and stops before it builds, pushes or submits anything when one fails.
 
 			f, err := os.Open(path) // #nosec G304 -- opening the file the user named is the command
 			if err != nil {
-				return fmt.Errorf("open file: %w", err)
+				return missingHeroFile(err, fileName)
 			}
 			defer func() {
 				_ = f.Close()
@@ -117,4 +119,12 @@ func newValidateJSON(file string, raw []byte, checkErr error) validateJSON {
 		out.AppName = strOrNil(probe.App.Name)
 	}
 	return out
+}
+
+// missingHeroFile says what to do about a file that is not there.
+func missingHeroFile(err error, file string) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s not found; run this in your app's directory, name the file, or create one with: heroctl init", file)
+	}
+	return fmt.Errorf("read %s: %w", file, err)
 }

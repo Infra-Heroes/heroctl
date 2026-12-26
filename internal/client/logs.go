@@ -74,8 +74,8 @@ func (c *Client) StreamLogs(ctx context.Context, projectID, appName string, foll
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		_ = resp.Body.Close()
-		return nil, fmt.Errorf("logs: status %d", resp.StatusCode)
+		defer func() { _ = resp.Body.Close() }()
+		return nil, responseError(resp)
 	}
 	return resp.Body, nil
 }
