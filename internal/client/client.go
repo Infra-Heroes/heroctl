@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Infra-Heroes/heroctl/internal/auth"
@@ -61,16 +63,59 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (*h
 		return nil, err
 	}
 
-	var bodyReader io.Reader
+	var payload []byte
 	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
 			return nil, fmt.Errorf("marshal request body: %w", err)
 		}
-		bodyReader = bytes.NewReader(b)
 	}
+	for try := 0; ; try++ {
+		resp, err := c.send(ctx, method, path, payload)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode < 400 {
+			return resp, nil
+		}
+		// A limit of the API itself comes with its reason, as JSON: that one is
+		// shown, not waited out.
+		own := strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json")
+		if resp.StatusCode != http.StatusTooManyRequests || own || try == maxRateLimitRetries {
+			defer func() { _ = resp.Body.Close() }()
+			return nil, responseError(resp)
+		}
+		wait := rateLimitPause(resp, try)
+		_ = resp.Body.Close()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
 
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bodyReader)
+// maxRateLimitRetries: a burst of requests is turned away before anything is
+// done with it, so sending one again is safe whatever it asks for.
+const maxRateLimitRetries = 4
+
+// rateLimitPause is what the answer asks for, else 0.5 s, 1 s, 2 s, 4 s; never
+// longer than 5 s.
+func rateLimitPause(resp *http.Response, try int) time.Duration {
+	wait := 500 * time.Millisecond << try
+	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 {
+		wait = time.Duration(s) * time.Second
+	}
+	return min(wait, 5*time.Second)
+}
+
+// send makes one attempt; the caller closes the body.
+func (c *Client) send(ctx context.Context, method, path string, payload []byte) (*http.Response, error) {
+	var body io.Reader
+	if payload != nil {
+		body = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
@@ -78,20 +123,15 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (*h
 	if c.org != "" {
 		req.Header.Set(OrgHeader, c.org)
 	}
-	if body != nil {
+	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if id := c.approvalFor(ctx); id != "" {
 		req.Header.Set(ApprovalHeader, id)
 	}
-
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request %s %s: %w", method, path, err)
-	}
-	if resp.StatusCode >= 400 {
-		defer func() { _ = resp.Body.Close() }()
-		return nil, responseError(resp)
 	}
 	return resp, nil
 }
@@ -133,6 +173,9 @@ type StatusError struct {
 func (e *StatusError) Error() string {
 	if e.Message != "" {
 		return e.Message
+	}
+	if e.Code == http.StatusTooManyRequests {
+		return "too many requests at once; wait a few seconds and try again"
 	}
 	return fmt.Sprintf("server returned HTTP %d", e.Code)
 }

@@ -135,3 +135,40 @@ func TestLogsHistoryCannotFollow(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// A finished job and an app stopped a while ago have no instance to read from.
+// The answer was a bare "status 404", right after "jobs run" had sent people here.
+func TestLogsWithoutAnInstancePointToTheHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		code       int
+		hint       bool
+	}{
+		{"job that ended", "this deployment has no instance whose logs could be read", http.StatusNotFound, true},
+		{"app that is gone", "this deployment is no longer running", http.StatusGone, true},
+		{"unknown app", "deployment not found", http.StatusNotFound, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/projects" {
+					_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "proj-1", "name": "demo"}})
+					return
+				}
+				w.WriteHeader(tc.code)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": tc.body})
+			}))
+			defer srv.Close()
+			cmd := logsCmd(newTestDeps(srv))
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			cmd.SetArgs([]string{"my-app", "--project", "demo"})
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), tc.body) {
+				t.Fatalf("err = %v, want the API's own words", err)
+			}
+			if got := strings.Contains(err.Error(), "heroctl logs my-app --project demo --since 24h"); got != tc.hint {
+				t.Errorf("hint = %v, want %v: %v", got, tc.hint, err)
+			}
+		})
+	}
+}

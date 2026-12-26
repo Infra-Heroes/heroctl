@@ -144,7 +144,7 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 	// 1. Read and check hero.toml: the same checks as "heroctl validate".
 	f, err := os.Open("hero.toml")
 	if err != nil {
-		return nil, nil, fmt.Errorf("hero.toml not found in current directory: %w", err)
+		return nil, nil, missingHeroFile(err, "hero.toml")
 	}
 	heroCfg, netRules, err := checkHeroFile(w, "hero.toml", f)
 	_ = f.Close()
