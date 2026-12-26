@@ -27,12 +27,13 @@ type Deps struct {
 
 // Execute is the entry point called from main.
 func Execute() {
-	if err := newRootCmd().Execute(); err != nil {
+	root := newRootCmd()
+	if err := root.Execute(); err != nil {
 		var exit *ExitCodeError
 		if errors.As(err, &exit) {
 			os.Exit(exit.Code)
 		}
-		_, _ = fmt.Fprintln(os.Stderr, "Error:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "Error:", withHint(root, err))
 		os.Exit(1)
 	}
 }
@@ -126,6 +127,7 @@ func newRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&sess.workspace, "workspace", "", "Workspace to use for this command (default: HERO_WORKSPACE, then the active one)")
 
 	registerCompletions(root, &deps)
+	showUsageOnWrongArgs(root)
 	addJSONFlag(root)
 	applyJSONExceptions(root)
 	root.Long = root.Short + "\n\n" + jsonHelp()
