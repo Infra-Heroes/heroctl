@@ -82,6 +82,6 @@ var orgTexts = map[string]string{
 	"billing usage":              "Usage from 2026-12-01 to 2026-12-14 (UTC)\n\nPERIOD   PROJECT  APP    AMOUNT             COST (EUR)\n2026-12  app      web    336.50 vCPU-hours  4.250000\n2026-12  app      cheap  -                  0.001500\n\nTotal: 4.25 EUR (0.25 EUR not yet taken from the balance)\n",
 	"budget show":                "Budget of the organisation, this month (UTC)\nSpent:   20.00 EUR (40%)\nBudget:  50.00 EUR\nMail at: 80%, 100%. A budget warns, it stops nothing.\n",
 	"budget set":                 "Budget of project app, this month (UTC)\nSpent:   0.00 EUR (0%)\nBudget:  50.00 EUR\nMail at: 80%, 100%. A budget warns, it stops nothing.\n",
-	"budget rm":                  "Project app has no budget any more.\n",
+	"budget rm":                  "Project app has no budget any more. It was 50.00 EUR.\n",
 	"estimate":                   "App:        web\nReplicas:   1\nSize:       1 vCPU, 256 MB\nPer hour:   0.014000 EUR\nPer month:  10.22 EUR\n",
 }

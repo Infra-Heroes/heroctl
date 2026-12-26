@@ -163,6 +163,10 @@ func printLogHistory(cmd *cobra.Command, deps *Deps, projectID, app, since, unti
 		}
 	}
 	if len(h.Lines) == 0 {
+		// The history of an unknown name is empty too: say which of both it is.
+		if _, err := deps.Client.GetDeployment(cmd.Context(), projectID, app); err != nil {
+			return fmt.Errorf("log history of %s: %w", app, err)
+		}
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "no log lines between %s and %s\n", h.From.Format(time.RFC3339), h.To.Format(time.RFC3339))
 	} else if h.Truncated {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "more lines exist in this window: narrow it with --since/--until or --grep")

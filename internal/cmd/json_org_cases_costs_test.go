@@ -80,8 +80,11 @@ func costCases() []jsonCase {
 			keys: budgetKeys, fields: map[string]any{"scope": "project", "project": "app", "limit_micro_eur": 50000000.0, "percent": 0.0},
 			changes: []string{"PUT " + projectBudget}},
 		{name: "budget rm", root: budgetCmd, args: []string{"rm", "--project", "app"},
-			setup: func(t *testing.T, a *appAPI) { a.on("DELETE "+projectBudget, map[string]any{}) },
-			keys:  ks("scope", "project", "removed"), fields: map[string]any{"scope": "project", "project": "app", "removed": true},
+			setup: func(t *testing.T, a *appAPI) {
+				a.on("GET "+projectBudget, map[string]any{"project": "app", "monthly_limit_micro_eur": 50000000})
+				a.on("DELETE "+projectBudget, map[string]any{})
+			},
+			keys: ks("scope", "project", "removed"), fields: map[string]any{"scope": "project", "project": "app", "removed": true},
 			changes: []string{"DELETE " + projectBudget}},
 		{name: "estimate", root: estimateCmd, args: []string{"{tmp}/hero.toml"},
 			setup: func(t *testing.T, a *appAPI) {

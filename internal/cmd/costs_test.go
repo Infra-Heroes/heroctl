@@ -50,8 +50,12 @@ func TestBudgetShowAndSet(t *testing.T) {
 		}
 	}
 	out, err = runAPI(t, a, budgetCmd, "rm")
-	if err != nil || !strings.Contains(out, "The organisation has no budget") {
+	if err != nil || !strings.Contains(out, "The organisation has no budget any more. It was 50.00 EUR.") {
 		t.Errorf("rm: %v %q", err, out)
+	}
+	a.on("GET /api/v1/orgs/me/budget", map[string]any{"monthly_budget_micro_eur": 0})
+	if out, err := runAPI(t, a, budgetCmd, "rm"); err != nil || out != "The organisation has no budget.\n" {
+		t.Errorf("rm without a budget: %v %q", err, out)
 	}
 	if got := sentJSON(t, a, "PUT /api/v1/orgs/me/budget")["monthly_budget_eur"]; got != 0.0 {
 		t.Errorf("rm sent %v, the API removes the budget with 0", got)
