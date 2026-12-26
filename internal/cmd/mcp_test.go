@@ -18,6 +18,8 @@ type fakeAPI struct {
 	mu    sync.Mutex
 	calls []string
 	fail  bool
+	// unhealthy: the app does not come up.
+	unhealthy bool
 }
 
 func (f *fakeAPI) server(t *testing.T) *httptest.Server {
@@ -49,9 +51,14 @@ func (f *fakeAPI) server(t *testing.T) *httptest.Server {
 		case p == "/api/v1/projects":
 			body = `[{"id":"p1","name":"web"},{"id":"p2","name":"other"}]`
 		case strings.HasSuffix(p, "/deployments"):
-			body = `[{"app_name":"api","image":"img:0","status":"stopped"},{"app_name":"api","image":"img:1","status":"running","cpu":1,"memory_mb":256}]`
+			body = `[{"app_name":"api","image":"img:0","status":"stopped"},{"id":"d1","app_name":"api","image":"img:1","status":"running","cpu":1,"memory_mb":256}]`
 		case strings.HasSuffix(p, "/status"):
 			body = `{"nomad_status":"running","healthy":true}`
+			if f.unhealthy {
+				body = `{"nomad_status":"pending","healthy":false}`
+			}
+		case strings.HasSuffix(p, "/deployment-status/d1"):
+			body = `{"deployment_id":"d1","readiness":"failed","terminal":true,"reason":"the app exits right after it starts","failure":"exit code 3"}`
 		case strings.Contains(p, "/logs/history"):
 			body = fmt.Sprintf(`{"lines":[{"time":"2026-11-28T10:00:00Z","stream":"stderr","line":"panic: boom"}],"truncated":true,"q":%q}`, r.URL.RawQuery)
 		case strings.HasSuffix(p, "/events"):
@@ -69,7 +76,7 @@ func (f *fakeAPI) server(t *testing.T) *httptest.Server {
 		case strings.HasSuffix(p, "/restart"), strings.HasSuffix(p, "/start"):
 			body = `{"app_name":"api","status":"pending"}`
 		case strings.Contains(p, "/deployments/"):
-			body = `{"app_name":"api","image":"img:1","status":"running","env":{"A":"1","B":"secret:B"}}`
+			body = `{"id":"d1","app_name":"api","image":"img:1","status":"running","env":{"A":"1","B":"secret:B"}}`
 		default:
 			http.NotFound(w, r)
 			return
@@ -160,6 +167,20 @@ func TestMCPReadTools(t *testing.T) {
 		if isErr || !strings.Contains(text, want) {
 			t.Errorf("%s = %q (error %v), want %s", tool, text, isErr, want)
 		}
+	}
+}
+
+// An agent that only sees "not healthy" polls until it gives up.
+func TestMCPDeploymentSaysWhyItIsNotHealthy(t *testing.T) {
+	app := map[string]any{"project": "web", "app": "api"}
+	text, isErr := mcpCall(t, newTestDeps((&fakeAPI{unhealthy: true}).server(t)), false, "", "get_deployment", app)
+	for _, want := range []string{`"healthy": false`, `"readiness": "failed"`, `"reason": "the app exits right after it starts"`, `"failure": "exit code 3"`} {
+		if isErr || !strings.Contains(text, want) {
+			t.Errorf("%s missing in %s", want, text)
+		}
+	}
+	if text, _ = mcpCall(t, newTestDeps((&fakeAPI{}).server(t)), false, "", "get_deployment", app); strings.Contains(text, "readiness") {
+		t.Errorf("a healthy app needs no reason: %s", text)
 	}
 }
 

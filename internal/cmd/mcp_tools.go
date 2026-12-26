@@ -122,6 +122,19 @@ func (t *mcpTools) deployment(ctx context.Context, args map[string]any) (any, er
 	if st, err := t.deps.Client.GetDeploymentStatus(ctx, p.ID, app); err == nil {
 		out["healthy"] = st.Healthy
 		out["scheduler_status"] = st.NomadStatus
+		if st.Healthy {
+			return out, nil
+		}
+	}
+	if d.ID == "" {
+		return out, nil
+	}
+	// Without the reason an agent can only poll until it gives up.
+	if why, err := t.deps.Client.GetDeploymentReadiness(ctx, p.ID, d.ID); err == nil {
+		out["readiness"], out["reason"] = why.Readiness, why.Reason
+		if why.Failure != "" {
+			out["failure"] = why.Failure
+		}
 	}
 	return out, nil
 }

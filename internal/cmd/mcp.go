@@ -99,7 +99,7 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 		InputSchema: schema(map[string]any{"project": proj}, "project"),
 		Handler:     t.deployments})
 	s.Add(mcp.Tool{Name: "get_deployment", ReadOnly: true,
-		Description: "One deployment with image, size, address and current health (healthy, scheduler status). Poll it after deploy_app or deploy_image until healthy is true.",
+		Description: "One deployment with image, size, address and current health (healthy, scheduler status). Poll it after deploy_app or deploy_image until healthy is true. While it is not, readiness and reason say why, and failure what went wrong; readiness failed means that waiting longer does not help.",
 		InputSchema: appSchema(nil),
 		Handler:     t.deployment})
 	s.Add(mcp.Tool{Name: "get_logs", ReadOnly: true,
