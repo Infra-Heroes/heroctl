@@ -23,8 +23,8 @@ import (
 const minPassword = 12
 
 const signupIntro = `A new account needs a signup code. None yet? Request one at https://infra-heroes.de/signup
-An invitation into an organisation is something else: create your account with the
-invited address first, then run: heroctl accept-invite <token>
+The code of an invitation into an organisation works too, with the invited address. It
+gives you an account of your own; you join that organisation afterwards.
 
 By creating an account you accept the terms (https://infra-heroes.de/agb). The privacy
 policy is at https://infra-heroes.de/datenschutz
@@ -37,8 +37,8 @@ func signupCmd() *cobra.Command {
 		Short: "Create a new account",
 		Long: `Create a new account with an organisation and a first project called default.
 
-It asks for a signup code (request one at https://infra-heroes.de/signup), your email
-address, a username, the name of your organisation and a password of at least 12
+It asks for a signup code (request one at https://infra-heroes.de/signup) or the code of
+an invitation into an organisation, your email address, a username, the name of your organisation and a password of at least 12
 characters. When the platform refuses one of them, only that one is asked again.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if build.ServerURL == "" {
@@ -73,7 +73,7 @@ type signupField struct {
 
 func (f *signupForm) fields() []signupField {
 	return []signupField{
-		{"code", "Signup code", "", &f.req.InviteCode, notEmpty},
+		{"code", "Signup or invitation code", "", &f.req.InviteCode, notEmpty},
 		{"email", "Email", "", &f.req.Email, checkEmail},
 		{"username", "Username", "", &f.req.Username, notEmpty},
 		{"org", "Organisation", "your company or team, it is on every invoice", &f.req.OrgName, notEmpty},
@@ -160,6 +160,10 @@ func refusedField(err error) string {
 	msg := strings.ToLower(se.Message)
 	switch se.Code {
 	case http.StatusForbidden:
+		// An invitation counts only for the address it was sent to.
+		if strings.Contains(msg, "different email address") {
+			return "email"
+		}
 		return "code"
 	case http.StatusBadRequest, http.StatusConflict:
 	default:
@@ -220,4 +224,7 @@ func (f *signupForm) printCreated(resp *client.SignupResponse) {
 		_, _ = fmt.Fprintf(f.out, "\nWe sent a mail to %s. Open the link in it to confirm the address.\n", f.req.Email)
 	}
 	_, _ = fmt.Fprintln(f.out, "\nRun 'heroctl login' to authenticate.")
+	if resp.InvitedTo != "" {
+		_, _ = fmt.Fprintf(f.out, "Then join %s with: heroctl accept-invite %s\n", resp.InvitedTo, f.req.InviteCode)
+	}
 }

@@ -284,9 +284,9 @@ func invitationNextSteps(inv *client.InvitationCreated) string {
 	return fmt.Sprintf("\nNo mail was sent. Share this token with %s. They should run:\n  heroctl accept-invite %s\n%s", inv.Email, inv.Token, needsAccount)
 }
 
-// needsAccount: an invitation creates no account, and only the invited address can accept it.
-const needsAccount = "\nThey need an account with this address. Without one they first request a signup code at\n" +
-	"https://infra-heroes.de/signup and run: heroctl signup\n"
+// needsAccount: only an account of the invited address can accept, and the same code creates one.
+const needsAccount = "\nThey need an account with this address. Without one they run 'heroctl signup' first and\n" +
+	"enter the same code there.\n"
 
 // resolveMember finds an org member by e-mail address or principal ID.
 func resolveMember(cmd *cobra.Command, deps *Deps, who string) (*client.OrgMember, error) {

@@ -181,4 +181,6 @@ type SignupResponse struct {
 	Project Project `json:"project"`
 	// ConfirmEmailSent: the address has to be confirmed first, the link is on its way.
 	ConfirmEmailSent bool `json:"confirm_email_sent"`
+	// InvitedTo is the organisation whose invitation was used and is still to be accepted.
+	InvitedTo string `json:"invited_to"`
 }
