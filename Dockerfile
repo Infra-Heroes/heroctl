@@ -1,6 +1,6 @@
 # Build stage. Runs on the machine's own architecture and cross-compiles: under
 # emulation the arm64 build alone took over ten minutes.
-FROM --platform=$BUILDPLATFORM golang:alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 WORKDIR /app
 RUN apk add --no-cache make git
