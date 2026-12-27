@@ -14,7 +14,7 @@ import (
 const maxLogLines = 500
 
 const mcpInstructions = `Tools for the InfraHeroes platform: hosting in Germany where every app runs in its own MicroVM.
-Account: using these tools needs an Infra-Heroes account in an organisation. Registration is by invitation for now: sign up with an invite code at https://platform.infra-heroes.de/platform or with heroctl signup; to request a code, write to info@infra-heroes.de, or ask an owner of an existing organisation to invite you.
+Account: using these tools needs an Infra-Heroes account in an organisation. Registration is by invitation for now: sign up with a signup code at https://platform.infra-heroes.de/platform or with heroctl signup; to request a code, write to info@infra-heroes.de, or ask an owner of an existing organisation to invite you.
 Deployments are addressed by project name and app name; call list_projects and list_deployments first.
 With --allow-writes: create_project, then deploy_app with a container image; deploy_image ships a new version; set_env, set_secret (use as "secret:NAME"), scale_deployment and set_domains configure it; create_sandbox gives an isolated Linux MicroVM. get_balance shows the prepaid balance.
 If the organisation requires approval, a write returns an approval id: tell the user, wait for get_approval, then call again with approval_id.

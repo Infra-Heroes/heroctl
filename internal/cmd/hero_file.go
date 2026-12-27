@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
 	"github.com/Infra-Heroes/heroctl/internal/toml"
@@ -22,6 +23,11 @@ func checkHeroFile(w io.Writer, file string, r io.Reader) (*toml.HeroConfig, []c
 	}
 	for _, warning := range cfg.Warnings {
 		_, _ = fmt.Fprintf(w, "Warning: %s\n", warning)
+	}
+	for _, d := range cfg.App.CustomDomains {
+		if isApex(d) {
+			_, _ = fmt.Fprintf(w, "Warning: %s is a bare domain; it cannot be a CNAME to %s. Use a subdomain such as www.%s.\n", d, strings.TrimSuffix(IngressHost, "."), d)
+		}
 	}
 	var errs []error
 	if err := validateAppName(cfg.App.Name); err != nil {

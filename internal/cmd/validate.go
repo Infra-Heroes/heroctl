@@ -39,8 +39,9 @@ non-zero:
     or a malformed [network] rule.
 
 Every problem is listed, one per line, with the file name and the exact key.
-The keys under [env] and [labels] are your own and are not checked for
-spelling. Run validate before you deploy; "heroctl deploy" runs the same checks
+A bare domain under custom_domains and a missing Dockerfile next to the file are
+warnings: the file is still valid. The keys under [env] and [labels] are your own
+and are not checked for spelling. Run validate before you deploy; "heroctl deploy" runs the same checks
 and stops before it builds, pushes or submits anything when one fails.
 
   heroctl validate
@@ -71,6 +72,9 @@ and stops before it builds, pushes or submits anything when one fails.
 			}
 
 			cfg, _, checkErr := checkHeroFile(cmd.ErrOrStderr(), fileName, bytes.NewReader(raw))
+			if checkErr == nil && !hasDockerfile(filepath.Dir(path)) {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: no Dockerfile next to %s; 'heroctl deploy' needs one, unless you give it an image with --image.\n", fileName)
+			}
 			if checkErr == nil && project != "" {
 				if err := deps.ensureClient(cmd); err != nil {
 					return err

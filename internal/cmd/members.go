@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -201,7 +202,7 @@ func membersInvitationsListCmd(deps *Deps) *cobra.Command {
 			_, _ = fmt.Fprintf(out, "%-36s  %-30s  %-8s  %s\n", "ID", "EMAIL", "ROLE", "EXPIRES")
 			_, _ = fmt.Fprintln(out, strings.Repeat("-", 70))
 			for _, inv := range invs {
-				_, _ = fmt.Fprintf(out, "%-36s  %-30s  %-8s  %s\n", inv.ID, inv.Email, inv.OrgRole, inv.ExpiresAt)
+				_, _ = fmt.Fprintf(out, "%-36s  %-30s  %-8s  %s\n", inv.ID, inv.Email, inv.OrgRole, expiryLabel(inv.ExpiresAt, time.Now()))
 			}
 			return nil
 		},
@@ -265,14 +266,27 @@ func acceptInviteCmd(deps *Deps) *cobra.Command {
 	return withJSON(cmd, "one object: org_id (the org you joined), org_role, email (the invited address). The token is not repeated.")
 }
 
+// expiryLabel is the expiry of an invitation, marked once it has passed: the list keeps
+// such invitations until somebody revokes them, but nobody can accept them.
+func expiryLabel(expiresAt string, now time.Time) string {
+	if at, err := time.Parse(time.RFC3339, expiresAt); err == nil && !at.After(now) {
+		return expiresAt + " (expired)"
+	}
+	return expiresAt
+}
+
 // invitationNextSteps says what happens next: the invitation was mailed, or the token has to
 // be passed on by hand (no mail server, or an older hero-api that does not report it).
 func invitationNextSteps(inv *client.InvitationCreated) string {
 	if inv.EmailSent {
-		return fmt.Sprintf("\nThe invitation was mailed to %s. They accept it with:\n  heroctl accept-invite %s\n", inv.Email, inv.Token)
+		return fmt.Sprintf("\nThe invitation was mailed to %s. They accept it with:\n  heroctl accept-invite %s\n%s", inv.Email, inv.Token, needsAccount)
 	}
-	return fmt.Sprintf("\nNo mail was sent. Share this token with %s. They should run:\n  heroctl accept-invite %s\n", inv.Email, inv.Token)
+	return fmt.Sprintf("\nNo mail was sent. Share this token with %s. They should run:\n  heroctl accept-invite %s\n%s", inv.Email, inv.Token, needsAccount)
 }
+
+// needsAccount: an invitation creates no account, and only the invited address can accept it.
+const needsAccount = "\nThey need an account with this address. Without one they first request a signup code at\n" +
+	"https://infra-heroes.de/signup and run: heroctl signup\n"
 
 // resolveMember finds an org member by e-mail address or principal ID.
 func resolveMember(cmd *cobra.Command, deps *Deps, who string) (*client.OrgMember, error) {

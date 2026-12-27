@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -58,7 +59,26 @@ func detectContainerEngine() (string, error) {
 	if _, err := lookPathFunc("podman"); err == nil {
 		return "podman", nil
 	}
-	return "", fmt.Errorf("neither docker nor podman found in PATH")
+	return "", errNoContainerEngine
+}
+
+// errNoContainerEngine says what a first deploy needs and how to go on without it.
+var errNoContainerEngine = errors.New("neither docker nor podman found in PATH: heroctl builds your image on this computer.\n" +
+	"Install Docker (https://docs.docker.com/get-started/get-docker/) or Podman (https://podman.io), " +
+	"or deploy an image that already exists: heroctl deploy --image <image>")
+
+var errNoDockerfile = errors.New("no Dockerfile in this directory: heroctl builds the image from it.\n" +
+	"Create one with 'heroctl init --existing', or deploy an image that already exists: heroctl deploy --image <image>")
+
+// hasDockerfile reports whether the container engine finds something to build in dir:
+// podman also takes a Containerfile.
+func hasDockerfile(dir string) bool {
+	for _, name := range []string{"Dockerfile", "Containerfile"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func deployCmd(deps *Deps) *cobra.Command {

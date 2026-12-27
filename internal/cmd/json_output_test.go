@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"sort"
 	"strings"
@@ -153,6 +154,9 @@ func deployRun(t *testing.T, ctx context.Context, srv *httptest.Server, stdin, t
 	full := []string{"deploy", "--project", "app"}
 	if len(args) > 0 && args[0] == "--build" {
 		args = args[1:]
+		if err := os.WriteFile("Dockerfile", []byte("FROM scratch\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	} else {
 		full = append(full, "--image", "docker.io/library/nginx:1.31")
 	}

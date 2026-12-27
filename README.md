@@ -389,8 +389,8 @@ them before the deploy.
 #### Certificates
 
 - Every custom domain gets its own Let's Encrypt certificate, issued and renewed
-  by the platform's Traefik. Let's Encrypt validates over port 443 (TLS-ALPN-01),
-  so the CNAME is all it needs; port 80 plays no part.
+  by the platform's Traefik. Let's Encrypt validates over port 80 (HTTP-01), which
+  the platform answers, so the CNAME is all it needs.
 - The TXT record only proves ownership to the platform; Let's Encrypt does not
   read it.
 - The certificate is requested once the domain is deployed. The first request
