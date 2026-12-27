@@ -238,3 +238,22 @@ func TestDeployFallsBackToTheAppStatusOnAnOlderAPI(t *testing.T) {
 		}
 	})
 }
+
+// An image without a shell can never start: the wait ends at once and names the
+// image, not the port, and there are no logs to look at.
+func TestDeployEndsAtOnceWhenTheImageCannotStart(t *testing.T) {
+	fastWaits(t)
+	never := answer("unhealthy", "the image cannot be started, so nothing runs", "the image x has no shell")
+	never["image_problem_permanent"] = true
+	a := &waitAPI{script: []readinessAnswer{answer("starting", "waiting for the VM", ""), never}}
+	start := time.Now()
+	_, err := deployWith(t, context.Background(), a.server(t), "--timeout", "30s")
+	if err == nil || !strings.Contains(err.Error(), "dep-1 cannot start: the image x has no shell") || time.Since(start) > 10*time.Second {
+		t.Fatalf("err = %v after %s", err, time.Since(start))
+	}
+	for _, no := range []string{"port", "heroctl logs", "timed out"} {
+		if strings.Contains(err.Error(), no) {
+			t.Errorf("%q does not belong here: %v", no, err)
+		}
+	}
+}
