@@ -127,6 +127,9 @@ func waitForReady(ctx context.Context, deps *Deps, out io.Writer, t waitTarget, 
 			if st.Terminal || isTerminalReadiness(st.Readiness) {
 				return waitEnd{Outcome: outcomeNotReady, Last: last}, t.failure(st)
 			}
+			if st.ImageProblemPermanent {
+				return waitEnd{Outcome: outcomeNotReady, Last: last}, t.imageFailure(st)
+			}
 		case wctx.Err() != nil:
 			// The request was cut by the deadline or by Ctrl-C; handled below.
 		default:
@@ -209,6 +212,12 @@ func (t waitTarget) failure(st *client.DeploymentReadiness) error {
 		}
 	}
 	return errors.New(b.String())
+}
+
+// imageFailure words the end of a wait for an image that can never start. Neither
+// the port nor the logs have anything to do with it: no app ever ran.
+func (t waitTarget) imageFailure(st *client.DeploymentReadiness) error {
+	return fmt.Errorf("deployment %s cannot start: %s. Waiting does not help; deploy again when the image is right", t.ID, st.Failure)
 }
 
 // fatalStatusError returns the error that ends the wait when polling again

@@ -34,6 +34,8 @@ after the first wait was interrupted.
   superseded  a newer deploy of the same app replaced this deployment, so what it
           becomes says nothing about this one; the message names the newer ID.
   stopped, staged, discarded  it will not become ready on its own.
+  unhealthy  goes on, except when the image does not exist, may not be read, is
+          for other processors or has no shell: then waiting is over at once.
   Every one of these, and a timeout, exits non-zero.
 
 A name stands for the current deployment of that app. To wait for one particular

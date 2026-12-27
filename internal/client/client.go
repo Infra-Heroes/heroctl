@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Infra-Heroes/heroctl/internal/auth"
@@ -73,7 +75,19 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (*h
 	for try := 0; ; try++ {
 		resp, err := c.send(ctx, method, path, payload)
 		if err != nil {
-			return nil, err
+			if !lostConnection(err) || ctx.Err() != nil {
+				return nil, err
+			}
+			if method != http.MethodGet {
+				return nil, fmt.Errorf("the connection broke before the answer came, so this may have been done all the same; look before you repeat it: %w", err)
+			}
+			if try == maxRetries {
+				return nil, err
+			}
+			if err := pause(ctx, retryPause(nil, try)); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		if resp.StatusCode < 400 {
 			return resp, nil
@@ -81,32 +95,53 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (*h
 		// A limit of the API itself comes with its reason, as JSON: that one is
 		// shown, not waited out.
 		own := strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json")
-		if resp.StatusCode != http.StatusTooManyRequests || own || try == maxRateLimitRetries {
+		if resp.StatusCode != http.StatusTooManyRequests || own || try == maxRetries {
 			defer func() { _ = resp.Body.Close() }()
 			return nil, responseError(resp)
 		}
-		wait := rateLimitPause(resp, try)
+		wait := retryPause(resp, try)
 		_ = resp.Body.Close()
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(wait):
+		if err := pause(ctx, wait); err != nil {
+			return nil, err
 		}
 	}
 }
 
-// maxRateLimitRetries: a burst of requests is turned away before anything is
-// done with it, so sending one again is safe whatever it asks for.
-const maxRateLimitRetries = 4
+// maxRetries: a burst of requests is turned away before anything is done with
+// it, so sending one again is safe whatever it asks for. When the connection
+// breaks only a read is sent again.
+const maxRetries = 4
 
-// rateLimitPause is what the answer asks for, else 0.5 s, 1 s, 2 s, 4 s; never
-// longer than 5 s.
-func rateLimitPause(resp *http.Response, try int) time.Duration {
+// retryPause is what the answer asks for, else 0.5 s, 1 s, 2 s, 4 s; never
+// longer than 5 s. resp is nil when there was no answer.
+func retryPause(resp *http.Response, try int) time.Duration {
 	wait := 500 * time.Millisecond << try
-	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 {
-		wait = time.Duration(s) * time.Second
+	if resp != nil {
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 {
+			wait = time.Duration(s) * time.Second
+		}
 	}
 	return min(wait, 5*time.Second)
+}
+
+func pause(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
+// lostConnection reports whether the connection broke after the request went
+// out, as when the platform's entry server restarts for an update: nobody knows
+// whether the request was still carried out. Not being able to connect at all is
+// something else. net/http does not export the errors of HTTP/2, hence the texts.
+func lostConnection(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
+		return true
+	}
+	return strings.Contains(err.Error(), "server sent GOAWAY") || strings.Contains(err.Error(), "client connection lost")
 }
 
 // send makes one attempt; the caller closes the body.

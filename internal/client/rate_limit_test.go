@@ -48,7 +48,7 @@ func TestARateLimitThatStaysIsExplained(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "too many requests") {
 		t.Errorf("err = %v", err)
 	}
-	if len(*got) != maxRateLimitRetries+1 {
+	if len(*got) != maxRetries+1 {
 		t.Errorf("%d requests", len(*got))
 	}
 }
@@ -80,7 +80,7 @@ func TestRateLimitPause(t *testing.T) {
 		try   int
 		want  time.Duration
 	}{{"", 0, 500 * time.Millisecond}, {"", 3, 4 * time.Second}, {"2", 0, 2 * time.Second}, {"600", 0, 5 * time.Second}, {"x", 1, time.Second}} {
-		if got := rateLimitPause(&http.Response{Header: http.Header{"Retry-After": {tc.after}}}, tc.try); got != tc.want {
+		if got := retryPause(&http.Response{Header: http.Header{"Retry-After": {tc.after}}}, tc.try); got != tc.want {
 			t.Errorf("after %q, try %d: %v, want %v", tc.after, tc.try, got, tc.want)
 		}
 	}

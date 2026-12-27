@@ -146,6 +146,10 @@ type DeploymentReadiness struct {
 	Failure      string `json:"failure"`
 	SupersededBy string `json:"superseded_by"`
 	Healthy      bool   `json:"healthy"`
+	// ImageProblemPermanent: the image could not be fetched or started, and trying
+	// again with the same one cannot help (Failure says why). The deployment is
+	// not terminal then: the scheduler goes on until its own deadline.
+	ImageProblemPermanent bool `json:"image_problem_permanent"`
 }
 
 // Secret represents a secret key (value is never returned by the API).
