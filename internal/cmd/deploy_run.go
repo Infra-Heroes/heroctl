@@ -158,11 +158,6 @@ func loadDeployConfig(w io.Writer, o deployOptions) (*toml.HeroConfig, []client.
 			heroCfg.Labels = make(map[string]string)
 		}
 		heroCfg.Labels[labelCustomDomains] = strings.Join(heroCfg.App.CustomDomains, ",")
-		for _, d := range heroCfg.App.CustomDomains {
-			if isApex(d) {
-				_, _ = fmt.Fprintf(w, "Warning: %s is a bare domain; it cannot be a CNAME to %s. Use a subdomain such as www.%s.\n", d, IngressHost, d)
-			}
-		}
 	}
 
 	return heroCfg, netRules, nil
@@ -193,6 +188,10 @@ func deployImage(ctx context.Context, out io.Writer, deps *Deps, imageRef, orgNa
 	// already exists, either one pushed earlier (by CI, say) or a public one.
 	image := imageRef
 	if imageRef == "" {
+		if !hasDockerfile(".") {
+			return "", errNoDockerfile
+		}
+
 		// Detect container engine
 		engine, err := detectContainerEngine()
 		if err != nil {

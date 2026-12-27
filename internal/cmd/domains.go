@@ -27,7 +27,8 @@ func domainsCmd(deps *Deps) *cobra.Command {
    Mind the dot at the end: without it many DNS providers append the zone.
 
 2. List it in hero.toml: custom_domains = ["www.example.org"]. The certificate
-   comes from Let's Encrypt on its own, over port 443 (TLS-ALPN-01).
+   comes from Let's Encrypt on its own; the platform answers its check on
+   port 80 (HTTP-01).
 
 3. Optional, and recommended: prove that you control it. Set verify_domains =
    true under [app]; a deploy then requires a TXT record for every domain:
