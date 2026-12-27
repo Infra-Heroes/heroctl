@@ -48,7 +48,7 @@ func TestSignupSaysWhatIsNeededBeforeItAsks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"https://infra-heroes.de/signup", "accept-invite", "/agb", "/datenschutz", "at least 12 characters", "mail to eve@example.org"} {
+	for _, want := range []string{"https://infra-heroes.de/signup", "invitation into an organisation works too", "/agb", "/datenschutz", "at least 12 characters", "mail to eve@example.org"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -122,6 +122,19 @@ func TestSignupEndsWhenTheInputEnds(t *testing.T) {
 	code := &client.StatusError{Code: http.StatusForbidden, Message: "invalid signup code"}
 	if _, _, err := signupRun(t, goodLines, []string{goodPassword, goodPassword}, code); !errors.Is(err, io.EOF) {
 		t.Errorf("after a refusal: %v", err)
+	}
+}
+
+func TestSignupWithAnInvitationSaysHowToJoin(t *testing.T) {
+	var out strings.Builder
+	f := &signupForm{out: &out, req: client.SignupRequest{InviteCode: "inv-1"}}
+	f.printCreated(&client.SignupResponse{InvitedTo: "acme"})
+	if !strings.Contains(out.String(), "Then join acme with: heroctl accept-invite inv-1") {
+		t.Errorf("output:\n%s", out.String())
+	}
+	other := &client.StatusError{Code: http.StatusForbidden, Message: "this invitation is for a different email address: register with the address it was sent to"}
+	if got := refusedField(other); got != "email" {
+		t.Errorf("asks for %q again, want the email", got)
 	}
 }
 
