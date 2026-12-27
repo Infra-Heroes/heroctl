@@ -39,7 +39,7 @@ steps:
       - govulncheck ./...
 
   test:
-    image: golang:1.27-alpine
+    image: golang:1.27.5-alpine
     commands:
       - apk add --no-cache git build-base
       - go test -v -coverprofile=coverage.out ./...
@@ -52,7 +52,7 @@ steps:
   # shipped no binaries.
   build:
     depends_on: [lint, security, vulncheck, test]
-    image: golang:1.27-alpine
+    image: golang:1.27.5-alpine
     environment:
       CLIENT_ID:
         from_secret: client_id
