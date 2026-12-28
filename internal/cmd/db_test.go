@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,9 +24,12 @@ func newDBServer(t *testing.T, s *dbServer) *httptest.Server {
 				{"app_name": "shop", "status": "running", "image": "api/x/app:1"},
 				{"app_name": "shop-db", "status": "running", "image": "docker.io/library/postgres:17-alpine",
 					"labels": map[string]string{"hero-managed-db": "postgres", "hero-db-for": "shop"}},
+				{"app_name": "cache", "status": "running", "image": "docker.io/library/redis:8-alpine",
+					"labels": map[string]string{"hero-managed-db": "redis"}},
 			})
 		case key == "GET /api/v1/projects/proj-1/volumes":
-			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "vol-9", "name": "shop-db-data", "size_gb": 5, "status": "available"}})
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "vol-9", "name": "shop-db-data", "size_gb": 5, "status": "available"},
+				{"id": "vol-7", "name": "cache-data", "size_gb": 5, "status": "available"}})
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -108,5 +112,25 @@ func TestDBDestroy_DecliningDeletesNothing(t *testing.T) {
 	}
 	if len(deleted(s.calls)) != 0 {
 		t.Errorf("declined, yet deleted %v", deleted(s.calls))
+	}
+}
+
+// A database ordered from the store belongs to no app. Its volume used to stay
+// behind, billed, and nothing said so.
+func TestDBDestroy_RemovesAllOfADatabaseWithoutAnApp(t *testing.T) {
+	s := &dbServer{}
+	srv := newDBServer(t, s)
+	defer srv.Close()
+	if err := runDB(t, srv, "", "destroy", "cache", "--project", "app", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"DELETE /api/v1/projects/proj-1/deployments/cache",
+		"DELETE /api/v1/projects/proj-1/volumes/vol-7",
+		"DELETE /api/v1/projects/proj-1/secrets/CACHE_PASSWORD",
+		"DELETE /api/v1/projects/proj-1/secrets/CACHE_URL",
+	}
+	if got := deleted(s.calls); !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

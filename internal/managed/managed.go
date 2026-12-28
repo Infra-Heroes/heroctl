@@ -132,9 +132,13 @@ type Names struct {
 	Deployment, Volume, PasswordKey, URLKey string
 }
 
-// NamesFor returns the names for database name of app.
+// NamesFor returns the names for database name of app, or of one that stands
+// alone (no app), as one ordered from the store does.
 func NamesFor(app, name string) Names {
-	dep := app + "-" + name
+	dep := name
+	if app != "" {
+		dep = app + "-" + name
+	}
 	key := strings.ToUpper(strings.ReplaceAll(dep, "-", "_"))
 	return Names{Deployment: dep, Volume: dep + "-data", PasswordKey: key + "_PASSWORD", URLKey: key + "_URL"}
 }
