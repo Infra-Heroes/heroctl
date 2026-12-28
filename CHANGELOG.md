@@ -3,6 +3,56 @@
 Merged pull requests, grouped by week and kind. Written once a week by the changelog job
 (repository ci-images); edit by hand only to add what a title does not say.
 
+## 2026-W52 (2026-12-21 to 2026-12-27)
+
+### Breaking changes
+
+- Remove preview deployments ([#157](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/157))
+- Freigaben in allen MCP-Werkzeugen, Person im Verlauf ([#167](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/167))
+- Papierkorb: trash list, restore, delete und --permanent ([#168](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/168))
+- Lokaler MCP-Server nennt den Fehlergrund ([#179](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/179))
+- Abgerissene Verbindung nicht als Fehlschlag melden ([#182](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/182))
+- Registrierung fragt nur Abgelehntes neu, Voraussetzungen werden genannt ([#183](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/183))
+- Signup nimmt den Code einer Einladung ([#184](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/184))
+
+### Features
+
+- images: Images auflisten und loeschen, checkout v7 in der Vorlage ([#166](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/166))
+- Fehlermeldungen nennen den richtigen Befehl ([#172](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/172))
+- Eingabefehler sagen, was fehlt und was zu tippen ist ([#176](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/176))
+
+### Fixes
+
+- Kaputte Sonderzeichen reparieren ([#160](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/160))
+- Fehlende url.PathEscape in Deployment-Pfaden ([#162](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/162))
+- Hilfe nennt die echte Standard-Zeitzone der Zeitplaene ([#169](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/169))
+- Custom_domains = [] entfernt die eigenen Domains ([#170](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/170))
+- Verstaendliche Meldungen bei Logs, Drosselung und fehlender hero.toml ([#173](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/173))
+- Hinweise nennen Projekt und App, Volume-Meldung raet das Richtige ([#174](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/174))
+- Deployments wait APP wartet auf die neueste Version ([#177](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/177))
+- Funde aus dem End-to-End-Test ([#178](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/178))
+
+### CI and build
+
+- Heroctl-Image cross-kompilieren statt emulieren ([#175](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/175))
+- Go 1.27.5 als Mindestversion ([#181](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/181))
+
+### Documentation
+
+- readme: Volume encryption and how secrets reach the VM ([#164](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/164))
+
+### Dependencies
+
+- Update module github.com/bits-and-blooms/bitset to v1.30.1 ([#158](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/158))
+- Update all non-major dependencies ([#163](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/163))
+- Update module github.com/bits-and-blooms/bitset to v1.30.2 ([#165](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/165))
+- Update module github.com/xo/terminfo to v1.3.2 ([#171](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/171))
+- Update module github.com/bits-and-blooms/bitset to v1.30.3 ([#180](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/180))
+
+### Other
+
+- Einheitliche Repo-Struktur und Code-Qualitaet ([#161](https://git.infra-heroes.de/InfraHeroes/heroctl/pulls/161))
+
 ## 2026-W51 (2026-12-14 to 2026-12-20)
 
 ### Breaking changes
