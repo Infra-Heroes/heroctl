@@ -80,7 +80,7 @@ func TestAnUnknownProjectNamesTheOnesThereAre(t *testing.T) {
 		"none":  {"shop", nil, "no projects yet"},
 		"many":  {"xyzzy", many, "heroctl projects list"},
 	} {
-		got := projectNotFound(tc.typed, tc.existing).Error()
+		got := projectNotFound(tc.typed, tc.existing, true).Error()
 		if !strings.Contains(got, tc.want) || !strings.Contains(got, "heroctl projects create "+tc.typed) {
 			t.Errorf("%s: %q", name, got)
 		}

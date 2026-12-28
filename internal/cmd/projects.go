@@ -209,7 +209,11 @@ func listProjects(cmd *cobra.Command, deps *Deps) error {
 		return writeJSON(cmd, items)
 	}
 	if len(projects) == 0 {
-		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No projects. Create one with: heroctl projects create <name>")
+		hint := "No projects. Create one with: heroctl projects create <name>"
+		if !mayCreateProjects(cmd.Context(), deps) {
+			hint = "No projects you have access to. " + askForProject + "."
+		}
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), hint)
 		return nil
 	}
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)

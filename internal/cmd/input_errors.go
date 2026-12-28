@@ -151,9 +151,16 @@ func checkSubcommand(root *cobra.Command, args []string) error {
 	return fmt.Errorf("%w\n\nDid you mean this?\n\t%s", err, strings.Join(near, "\n\t"))
 }
 
-// projectNotFound names the project that was probably meant, or the ones there are.
-func projectNotFound(name string, existing []string) error {
-	create := "Create it with: heroctl projects create " + name
+// askForProject is what a plain member can do about a project they do not see.
+const askForProject = "Only an owner or admin can create a project or give you access to one"
+
+// projectNotFound names the project that was probably meant, or the ones there
+// are. mayCreate is false for a plain member, who is not told to create one.
+func projectNotFound(name string, existing []string, mayCreate bool) error {
+	create, none := "Create it with: heroctl projects create "+name, "you have no projects yet"
+	if !mayCreate {
+		create, none = askForProject, "you have no access to any project yet"
+	}
 	var near []string
 	for _, p := range existing {
 		if alike(name, p) {
@@ -165,7 +172,7 @@ func projectNotFound(name string, existing []string) error {
 	case len(near) > 0:
 		return fmt.Errorf("project %q not found. Did you mean %s? %s", name, strings.Join(near, " or "), create)
 	case len(existing) == 0:
-		return fmt.Errorf("project %q not found: you have no projects yet. %s", name, create)
+		return fmt.Errorf("project %q not found: %s. %s", name, none, create)
 	case len(existing) <= 8:
 		return fmt.Errorf("project %q not found. Your projects: %s. %s", name, strings.Join(existing, ", "), create)
 	}
