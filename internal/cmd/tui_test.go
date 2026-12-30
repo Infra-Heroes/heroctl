@@ -72,6 +72,10 @@ func TestTUIPaletteCommands(t *testing.T) {
 	if c, ok := byPath["balance"]; !ok || c.Project {
 		t.Errorf("balance = %+v", c)
 	}
+	// Its --project is <project-id>:<role>; the palette would write the project's name there.
+	if c, ok := byPath["members invite"]; !ok || c.Project {
+		t.Errorf("members invite = %+v", c)
+	}
 	for _, skip := range []string{"tui", "help", "deployments"} {
 		if _, ok := byPath[skip]; ok {
 			t.Errorf("%s is in the palette", skip)

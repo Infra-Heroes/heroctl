@@ -43,6 +43,10 @@ func tokenServer(t *testing.T, created *int) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(map[string]string{"id": "tok-1", "name": "github-x", "scope": "deploy", "token": "hero_pat_secret"})
 			return
 		}
+		if r.URL.Path == "/api/v1/projects" {
+			_, _ = w.Write([]byte(`[{"id":"proj-1","name":"p"}]`))
+			return
+		}
 		http.NotFound(w, r)
 	}))
 }
@@ -163,5 +167,42 @@ func TestCIGitHub_ASecretThatCannotBeSetTellsHowToCleanUp(t *testing.T) {
 	_, err := runCI(t, srv, "--project", "p", "--set-secret")
 	if err == nil || !strings.Contains(err.Error(), "tokens delete tok-1") || strings.Contains(err.Error(), "hero_pat_secret") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A token without the project would reach the whole organisation, so a lookup that
+// fails has to stop the command before anything exists.
+func TestCIGitHub_SetSecretWithoutTheProjectCreatesNothing(t *testing.T) {
+	for name, projects := range map[string]appRoute{
+		"the lookup fails": {status: http.StatusInternalServerError, body: map[string]any{"error": "the API is down"}},
+		"no such project":  {status: http.StatusOK, body: []map[string]any{{"id": "proj-2", "name": "other"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inTempApp(t, true)
+			api := newAppAPI(t).on("POST /api/v1/tokens", map[string]any{"id": "tok-1", "name": "github-x", "token": "hero_pat_secret"})
+			api.routes["GET /api/v1/projects"] = projects
+			gh := stubGitHubSecret(t, nil)
+			if _, err := runCI(t, api.srv, "--project", "p", "--set-secret"); err == nil {
+				t.Error("exit 0")
+			}
+			if c := api.changes(); len(c) != 0 || gh.calls != 0 {
+				t.Errorf("sent %v, gh ran %d times", c, gh.calls)
+			}
+			if _, err := os.Stat(".github"); !os.IsNotExist(err) {
+				t.Errorf("a workflow was written: %v", err)
+			}
+		})
+	}
+}
+
+func TestCIGitHub_SetSecretHoldsTheTokenToTheProject(t *testing.T) {
+	inTempApp(t, true)
+	api := newAppAPI(t).on("POST /api/v1/tokens", map[string]any{"id": "tok-1", "name": "github-x", "token": "hero_pat_secret"})
+	stubGitHubSecret(t, nil)
+	if _, err := runCI(t, api.srv, "--project", "app", "--set-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if b := api.body("POST /api/v1/tokens"); !strings.Contains(b, `"project_id":"proj-1"`) {
+		t.Errorf("token request = %s", b)
 	}
 }

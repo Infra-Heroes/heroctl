@@ -171,6 +171,10 @@ func (t *mcpTools) create(ctx context.Context, args, body map[string]any) (any, 
 	if err := t.deps.Client.Send(withApproval(ctx, args), http.MethodPost, "/api/v1/projects/"+p.ID+"/deployments", body, &d); err != nil {
 		return nil, err
 	}
+	if d.ServiceScope == "" {
+		// The answer leaves it out; a private app has no public url.
+		d.ServiceScope, _ = body["service_scope"].(string)
+	}
 	return deploymentView(d), nil
 }
 
@@ -185,6 +189,10 @@ func (t *mcpTools) deployApp(ctx context.Context, args map[string]any) (any, err
 	}
 	body := pick(args, map[string]any{"app_name": app, "image": image},
 		"port", "cpu", "memory_mb", "env", "scale_to_zero", "health_path", "command", "min_replicas", "max_replicas")
+	// The tool documents "/" as the default, the API requires a value.
+	if hp, _ := body["health_path"].(string); hp == "" {
+		body["health_path"] = "/"
+	}
 	if public, ok := args["public"].(bool); ok && !public {
 		body["service_scope"] = "internal"
 	}

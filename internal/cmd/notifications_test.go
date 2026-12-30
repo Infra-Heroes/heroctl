@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Infra-Heroes/heroctl/internal/client"
@@ -69,5 +70,24 @@ func TestAlertsSet_Channels(t *testing.T) {
 	s := &opsServer{}
 	if err := execCmd(t, deploymentsAlertsCmd(newTestDeps(newOpsServer(t, s))), "set", "web", "--project", "app", "--metric", "unavailable", "--channel", "nope"); err == nil {
 		t.Error("unknown channel must fail")
+	}
+}
+
+// "none" is what an alert rule says for "email only", never the name of one channel.
+func TestNotificationsRefuseTheReservedNameNone(t *testing.T) {
+	for _, args := range [][]string{
+		{"test", "none"},
+		{"delete", "none", "--yes"},
+		{"delete", "none"},
+		{"add", "none", "--kind", "slack", "--url", "https://example.com/h"},
+	} {
+		s := &opsServer{}
+		err := execCmd(t, notificationsCmd(newTestDeps(newOpsServer(t, s))), args...)
+		if err == nil || !strings.Contains(err.Error(), `"none" is not a channel`) {
+			t.Errorf("%v: err = %v", args, err)
+		}
+		if len(s.calls) != 0 {
+			t.Errorf("%v sent %v", args, s.calls)
+		}
 	}
 }

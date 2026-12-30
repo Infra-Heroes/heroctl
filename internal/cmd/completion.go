@@ -28,8 +28,12 @@ func registerCompletions(cmd *cobra.Command, deps *Deps) {
 		registerCompletions(sub, deps)
 	}
 	if cmd.Flags().Lookup("project") != nil {
+		kind := completeProjects
+		if projectNameFlag(cmd) == nil {
+			kind = completeNothing // it does not take a name
+		}
 		_ = cmd.RegisterFlagCompletionFunc("project", func(cmd *cobra.Command, _ []string, prefix string) ([]string, cobra.ShellCompDirective) {
-			return completeNames(cmd, deps, completeProjects, prefix)
+			return completeNames(cmd, deps, kind, prefix)
 		})
 	}
 	kinds := argumentKinds(cmd)

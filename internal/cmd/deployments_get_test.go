@@ -189,3 +189,9 @@ func TestGetWhenNoHealthInformationIsAvailable(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 }
+
+// A newer attempt is not always a failed one: it can still be rolling out.
+func TestDeploymentsGetHelpKnowsAnAttemptThatIsStillRollingOut(t *testing.T) {
+	help := findCmd(t, newRootCmd(), "deployments", "get").Long
+	mustContain(t, "help", help, "still rolling out, or it failed")
+}

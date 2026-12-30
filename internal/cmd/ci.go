@@ -117,6 +117,17 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 					}
 				}
 			}
+			// Held to this project: a leaked repository secret then reaches no other
+			// project of the organisation. Looked up before anything exists, because a
+			// token without it would reach all of them.
+			opts := client.PATOptions{}
+			if setSecret {
+				p, err := resolveProject(ctx, deps, project)
+				if err != nil {
+					return err
+				}
+				opts.ProjectID = p.ID
+			}
 			if err := os.MkdirAll(filepath.Join(".github", "workflows"), 0o750); err != nil {
 				return err
 			}
@@ -149,12 +160,6 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 
 			if setSecret {
 				name := "github-" + tokenNameSafe(filepath.Base(mustAbs(".")))
-				// Held to this project: a leaked repository secret then reaches
-				// no other project of the organisation.
-				opts := client.PATOptions{}
-				if p, err := resolveProject(ctx, deps, project); err == nil {
-					opts.ProjectID = p.ID
-				}
 				pat, err := deps.Client.CreatePAT(ctx, name, "deploy", opts)
 				if err != nil {
 					return fail(fmt.Errorf("create token: %w", err))
@@ -188,8 +193,8 @@ The workflows read a deploy token from the repository secret HERO_TOKEN:
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing workflow files")
 	cmd.Flags().BoolVar(&setSecret, "set-secret", false, "Create a deploy token and set it as the repository secret HERO_TOKEN with gh")
 	return withJSON(cmd, "one object: project, branch, image (null: it builds), files (the workflow files written), secret_set,\n"+
-		"secret_name (\"HERO_TOKEN\" once it is set), token_id, token_name and token_project_id (null: the token reaches the whole org) of the\n"+
-		"deploy token made by --set-secret. The token itself is never printed; it only goes to GitHub. If the command fails after it wrote\n"+
+		"secret_name (\"HERO_TOKEN\" once it is set), token_id, token_name and token_project_id (the project it is held to) of the\n"+
+		"deploy token made by --set-secret, null without it. The token itself is never printed; it only goes to GitHub. If the command fails after it wrote\n"+
 		"files or made the token, they are in the result, with an error.")
 }
 

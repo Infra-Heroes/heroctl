@@ -111,6 +111,7 @@ func TestCompletionOfNames(t *testing.T) {
 		{"teams grant ", "", "app\t"},
 		{"deployments get web", "", "deploy.toml"},
 		{"validate --project ", "app\tproject", ""},
+		{"members invite a@example.com --project ", "", "app\t"}, // <project-id>:<role>, not a name
 	} {
 		args := strings.Split(tc.args, " ")
 		got := complete(t, a, args...)

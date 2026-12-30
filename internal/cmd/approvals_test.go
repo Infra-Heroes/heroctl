@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -166,7 +167,7 @@ func TestApprovalsCommands(t *testing.T) {
 	if policy["require_approval"] {
 		t.Errorf("last policy body = %v", policy)
 	}
-	if !contains(api.calls, "GET /api/v1/approvals?status=pending") {
+	if !contains(api.calls, "GET /api/v1/approvals?limit=100&status=pending") {
 		t.Errorf("calls = %v", api.calls)
 	}
 }
@@ -225,5 +226,36 @@ func TestMCPDeployImage(t *testing.T) {
 	}
 	if text, isErr := mcpCall(t, deps, true, "", "deploy_image", map[string]any{"project": "web", "app": "api"}); !isErr || !strings.Contains(text, "image") {
 		t.Errorf("without image = %q", text)
+	}
+}
+
+// hero-api has no further pages, so a full list must say that it may be cut off, and
+// not on stdout, where --json promises one value.
+func TestApprovalsListSaysWhenThereMayBeMore(t *testing.T) {
+	for n, noted := range map[int]bool{99: false, 100: true} {
+		items := make([]map[string]any, n)
+		for i := range items {
+			items[i] = map[string]any{"id": fmt.Sprintf("ap-%d", i), "agent": "claude", "status": "pending"}
+		}
+		api := newAppAPI(t).on("GET /api/v1/approvals", map[string]any{"approvals": items})
+		tb, err := tuiTables(newTestDeps(api.srv).Client)["Approvals"](t.Context(), client.Project{}, "")
+		if err != nil || strings.Contains(strings.Join(tb.Header, " "), "there may be more") != noted {
+			t.Errorf("%d approvals in the TUI: %v %v", n, tb.Header, err)
+		}
+		for _, extra := range [][]string{nil, {"--json"}} {
+			r := api.run(t, approvalsCmd, "", append([]string{"list"}, extra...)...)
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			if strings.Contains(r.stderr, "there may be more") != noted || strings.Contains(r.stdout, "there may be more") {
+				t.Errorf("%d approvals %v: stderr = %q", n, extra, r.stderr)
+			}
+			if extra != nil {
+				var got []map[string]any
+				if err := json.Unmarshal([]byte(r.stdout), &got); err != nil || len(got) != n {
+					t.Errorf("stdout is not one array of %d: %v", n, err)
+				}
+			}
+		}
 	}
 }

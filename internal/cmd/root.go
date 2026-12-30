@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Infra-Heroes/heroctl/internal/auth"
 	"github.com/Infra-Heroes/heroctl/internal/build"
@@ -69,7 +70,7 @@ func newRootCmd() *cobra.Command {
 				return err
 			}
 			ws, err := sess.open(cmd)
-			if err != nil || !needsAuth(cmd) {
+			if err != nil || !needsAuth(cmd) || cmd.Annotations[loginAfterChecks] != "" {
 				return err
 			}
 			// The MCP server speaks JSON-RPC on stdio; it has get_* tools for this.
@@ -158,6 +159,10 @@ var commandsWithoutAuth = map[string]bool{
 	cobra.ShellCompNoDescRequestCmd: true,
 }
 
+// loginAfterChecks marks a command that needs a login, but first checks what needs none
+// and then calls ensureClient itself.
+const loginAfterChecks = "heroctl/login-after-checks"
+
 // needsAuth reports whether cmd requires an authenticated session.
 //
 // It walks the parent chain rather than testing cmd.Name() alone: Name()
@@ -176,9 +181,18 @@ func needsAuth(cmd *cobra.Command) bool {
 	return true
 }
 
+// projectNameFlag is the --project flag of cmd if its value is the name of one project,
+// else nil. The repeatable --project of "members invite" is a list of <project-id>:<role>.
+func projectNameFlag(cmd *cobra.Command) *pflag.Flag {
+	if f := cmd.Flags().Lookup("project"); f != nil && f.Value.Type() == "string" {
+		return f
+	}
+	return nil
+}
+
 // activateWorkspace picks the workspace for this command, points the token
-// store at its login and fills --project from it when the command has that flag
-// and it was not given (except for commands marked with initNoWorkspaceProject).
+// store at its login and fills --project from it when the command takes a project's name
+// there and it was not given (except for commands marked with initNoWorkspaceProject).
 func activateWorkspace(cmd *cobra.Command, flag string) (workspace.Workspace, error) {
 	// The workspace commands manage the choice themselves; a stale one must not
 	// stop somebody from fixing it.
@@ -202,8 +216,10 @@ func activateWorkspace(cmd *cobra.Command, flag string) (workspace.Workspace, er
 	auth.UseWorkspace(name)
 	// init writes the project into files, so it takes only an explicit --project.
 	if ws.Project != "" && cmd.Annotations[initNoWorkspaceProject] == "" {
-		if pf := cmd.Flags().Lookup("project"); pf != nil && !pf.Changed {
-			if err := pf.Value.Set(ws.Project); err != nil {
+		if pf := projectNameFlag(cmd); pf != nil && !pf.Changed {
+			// Through the flag set, which marks it as given: where --project is
+			// required, cobra would otherwise still miss it.
+			if err := cmd.Flags().Set(pf.Name, ws.Project); err != nil {
 				return workspace.Workspace{}, err
 			}
 		}

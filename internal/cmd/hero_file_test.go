@@ -186,3 +186,41 @@ func TestValidateWarnsAboutARemovedKeyAndPasses(t *testing.T) {
 		t.Errorf("stdout = %q, want the file reported valid", out.String())
 	}
 }
+
+// Through the root, as the program runs: an invalid file is reported before the login is
+// looked at and before the maintenance question, the first request of every command.
+func TestDeployChecksTheFileBeforeTheLogin(t *testing.T) {
+	seedWorkspaces(t) // the login of "acme" is empty: nobody is logged in
+	t.Setenv("HERO_TOKEN", "")
+	t.Setenv("HERO_NO_MAINTENANCE_WARNING", "")
+	api := newAppAPI(t).on("GET /api/v1/maintenance", map[string]any{"windows": []any{}})
+	t.Setenv("HERO_API_URL", api.srv.URL)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	writeHeroToml(t, dir, auditFile)
+	want := runValidate(t, "hero.toml")
+	for _, extra := range [][]string{nil, {"--dry-run"}, {"--image", "nginx:1"}} {
+		_, err := runWS(t, append([]string{"deploy", "--project", "app"}, extra...)...)
+		if err == nil || err.Error() != want.Error() {
+			t.Errorf("%v: err = %v\nwant %v", extra, err, want)
+		}
+	}
+	if c := api.all(); len(c) != 0 {
+		t.Errorf("an invalid file sent %v", c)
+	}
+
+	// A valid one still needs the login, and asks about maintenance as before.
+	writeHeroToml(t, dir, "[app]\nname = \"web\"\n[deploy]\nhealth_path = \"/\"\n")
+	if _, err := runWS(t, "deploy", "--project", "app", "--image", "nginx:1"); err == nil || !strings.Contains(err.Error(), "heroctl login") {
+		t.Errorf("logged out with a valid file: %v", err)
+	}
+	if c := api.all(); len(c) != 1 || c[0] != "GET /api/v1/maintenance" {
+		t.Errorf("sent %v", c)
+	}
+	// With a login the deploy goes on to the platform.
+	t.Setenv("HERO_TOKEN", "tok")
+	if _, err := runWS(t, "deploy", "--project", "app", "--image", "nginx:1"); err == nil || !strings.Contains(err.Error(), "get org") {
+		t.Errorf("logged in: %v", err)
+	}
+}
