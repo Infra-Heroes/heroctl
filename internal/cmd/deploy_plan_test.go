@@ -120,15 +120,12 @@ func TestDryRunOfANewApp(t *testing.T) {
 	a := planAPI(t)
 	delete(a.routes, "GET "+projPath+"/deployments/web")
 	a.on("GET "+projPath+"/deployments", []any{})
-	r := dryRun(t, a, planToml, "--stage")
+	r := dryRun(t, a, planToml)
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
 	got := strings.Join(strings.Fields(r.stdout), " ")
-	wantText(t, got, "web would be created", "+ image img:2", "+ visibility public", "+ database web-db", "Cost: 0.73 EUR", "until it is promoted")
-	if strings.Contains(got, "job nightly") {
-		t.Errorf("--stage leaves jobs alone:\n%s", r.stdout)
-	}
+	wantText(t, got, "web would be created", "+ image img:2", "+ visibility public", "+ database web-db", "Cost: 0.73 EUR", "+ job nightly")
 }
 
 func TestDryRunNamesWhatWouldStopTheDeploy(t *testing.T) {

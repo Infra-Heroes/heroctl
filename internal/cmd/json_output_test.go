@@ -182,15 +182,14 @@ func TestDeployJSON_ReadyIsOneResultOnStdoutAndTheRestOnStderr(t *testing.T) {
 		t.Fatalf("deploy: %v\n%s", r.err, r.stderr)
 	}
 	m := jsonObject(t, r.stdout)
-	hasKeys(t, m, withError(waitKeys, false, "image", "url", "submitted", "staged", "next_url", "worker")...)
+	hasKeys(t, m, withError(waitKeys, false, "image", "url", "submitted", "worker")...)
 	hasFields(t, m, map[string]any{
 		"deployment_id": "dep-1", "app_name": "web", "project": "app", "project_id": "proj-1",
 		"status": "running", "readiness": "ready", "ready": true, "terminal": true,
 		"vm": "running", "reason": "the health check passes and it receives traffic", "check": "GET /healthz",
 		"failure": nil, "superseded_by": nil,
 		"outcome": "ready", "resume_command": "heroctl deployments wait dep-1 --project app",
-		"image": "docker.io/library/nginx:1.31", "url": "https://web.example", "submitted": true, "staged": false,
-		"next_url": nil, "worker": false,
+		"image": "docker.io/library/nginx:1.31", "url": "https://web.example", "submitted": true, "worker": false,
 	})
 
 	// Everything a person reads is on stderr, the ID first.
@@ -225,7 +224,7 @@ func TestDeployJSON_TimeoutAfterSubmissionKeepsTheIDAndFails(t *testing.T) {
 		t.Fatalf("err = %v", r.err)
 	}
 	m := jsonObject(t, r.stdout)
-	hasKeys(t, m, withError(waitKeys, true, "image", "url", "submitted", "staged", "next_url", "worker")...)
+	hasKeys(t, m, withError(waitKeys, true, "image", "url", "submitted", "worker")...)
 	hasFields(t, m, map[string]any{
 		"deployment_id": "dep-1", "status": "pending", "readiness": "unhealthy", "ready": false, "terminal": false,
 		"failure": "GET /healthz returned 404", "outcome": "timeout", "submitted": true,
@@ -271,22 +270,6 @@ func TestDeployJSON_InterruptedIsTold(t *testing.T) {
 	}
 	hasFields(t, jsonObject(t, r.stdout), map[string]any{"outcome": "interrupted", "deployment_id": "dep-1", "readiness": "starting",
 		"resume_command": "heroctl deployments wait dep-1 --project app"})
-}
-
-func TestDeployJSON_StageIsSubmittedNotWaitedFor(t *testing.T) {
-	fastWaits(t)
-	a := &waitAPI{created: map[string]any{"next_url": "https://web--next.example", "status": "staged"}}
-	r := deployRun(t, context.Background(), a.server(t), "", webToml, "--yes", "--json", "--stage")
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
-	m := jsonObject(t, r.stdout)
-	hasFields(t, m, map[string]any{"outcome": "submitted", "staged": true, "next_url": "https://web--next.example", "readiness": nil,
-		"ready": false, "deployment_id": "dep-1", "status": "staged", "submitted": true})
-	mustContain(t, "stderr", r.stderr, "Staged", "heroctl deployments promote web --project app")
-	if a.pollCount() != 0 {
-		t.Errorf("--stage polled %d times", a.pollCount())
-	}
 }
 
 func TestDeployJSON_ARefusedSubmissionHasNoResult(t *testing.T) {

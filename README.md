@@ -137,13 +137,13 @@ Then continue with `heroctl validate` (step 2) and `heroctl deploy --project my-
    URL: https://web.heroapp.run
    ```
 
-   *Ready* means the new version passes its health check and receives traffic. A worker is ready once it has started; a private app once it is healthy inside the project; a scale-to-zero app that went idle counts as ready too (it starts on the next request). A failing check while the app is still starting is not the end: `deploy` keeps waiting until the deployment is over or the time is up. Exit status 0 means ready; non-zero means the deployment failed (the rollout was rolled back, the app crashed, the submission was refused), a newer deploy replaced it (the message names the newer ID), or the wait timed out. `--timeout` (default `5m`) bounds the wait, `--stage` returns right after the submission as before.
+   *Ready* means the new version passes its health check and receives traffic. A worker is ready once it has started; a private app once it is healthy inside the project; a scale-to-zero app that went idle counts as ready too (it starts on the next request). A failing check while the app is still starting is not the end: `deploy` keeps waiting until the deployment is over or the time is up. Exit status 0 means ready; non-zero means the deployment failed (the rollout was rolled back, the app crashed, the submission was refused), a newer deploy replaced it (the message names the newer ID), or the wait timed out. `--timeout` (default `5m`) bounds the wait.
 
    Ctrl-C or the timeout ends only the wait; the deployment carries on. Pick it up again, from any shell, with the ID, without submitting anything (it only reads):
    ```bash
    heroctl deployments wait 0196c3e2-7b1f-7d3a-9c1e-2f4a5b6c7d8e --project my-project --timeout 10m
    ```
-   An ID is looked up in the given project only; one from another project, or a mistyped one, is reported as not found. `heroctl deployments get my-app --project my-project` shows what serves (deployment ID and live revision), the machine and the app separately (`VM: running`, `Readiness: unhealthy (GET /healthz returned 404)`) with the configured check, and labels a newer failed attempt and a staged version separately; where the platform cannot say what failed it says so and names the `heroctl logs` command to run.
+   An ID is looked up in the given project only; one from another project, or a mistyped one, is reported as not found. `heroctl deployments get my-app --project my-project` shows what serves (deployment ID and live revision), the machine and the app separately (`VM: running`, `Readiness: unhealthy (GET /healthz returned 404)`) with the configured check, and labels a newer failed attempt as such; where the platform cannot say what failed it says so and names the `heroctl logs` command to run.
 
 ---
 
@@ -232,11 +232,11 @@ heroctl deployments rollback my-app --project my-project             # back to t
 heroctl deployments rollback my-app 8f3c1a2b --project my-project    # go back to a given revision
 ```
 
-A revision is named by the last characters of its id, as the list shows them (at least four, as long as they are unique). The live revision is the newest one of the deployment that serves production, not "the one with the same image"; when the platform cannot tell (nothing serves, or no revision was recorded), nothing is marked and the output says so. A rollback without a revision goes to the newest revision before the live one that previously served production; a deploy that failed and was rolled back, or a staged version, is skipped, and when that cannot be told reliably the command asks for a revision.
+A revision is named by the last characters of its id, as the list shows them (at least four, as long as they are unique). The live revision is the newest one of the deployment that serves production, not "the one with the same image"; when the platform cannot tell (nothing serves, or no revision was recorded), nothing is marked and the output says so. A rollback without a revision goes to the newest revision before the live one that previously served production; a deploy that failed and was rolled back is skipped, and when that cannot be told reliably the command asks for a revision.
 
 The rollback redeploys the earlier image with the CPU, memory, environment, replica count, **listen port and health check** (type, path, port override) it had, and is a revision of its own, so it can be undone the same way. Revisions from before the port and health check were captured say `not captured`; rolling back to one keeps the deployment's current port and check and prints a warning. The target is shown before the question; afterwards the output names the requested revision and the new revision the rollback created (only the new one is live) and says the rollback was *submitted*; it then waits like `heroctl deploy` does until the rolled-back deployment is ready (`--timeout`, default `5m`; exit status non-zero on a failure, a replacement or a timeout, and the error names the `heroctl deployments wait <id>` command that picks the wait up again). A deployment with a volume is stopped and started again, which takes it offline for a short while. The question goes to stderr; `--yes` skips it, and without a terminal (and with `--json`) the command refuses to run without `--yes` and sends nothing (`--force` still works as the old name of `--yes`).
 
-`heroctl deployments list --project my-project` shows one row per app (the serving deployment, else the latest attempt; a newer failed attempt and a waiting staged version are noted on the row). `--history` lists every deployment attempt.
+`heroctl deployments list --project my-project` shows one row per app (the serving deployment, else the latest attempt; a newer failed attempt is noted on the row). `--history` lists every deployment attempt.
 
 ### 1d. Watching a deployment: metrics, events, alerts, audit
 
@@ -416,7 +416,7 @@ heroctl images list --project my-project              # newest first, with the a
 heroctl images delete 9a21be8 --project my-project    # asks first; --yes to skip
 ```
 
-An image an app needs cannot be deleted: one it runs, is stopped on or has staged, and for an hour after a change the one before it, which a failed rollout returns to. An app that only has an image in its history can no longer be rolled back to it once it is deleted; the question names those apps.
+An image an app needs cannot be deleted: one it runs or is stopped on, and for an hour after a change the one before it, which a failed rollout returns to. An app that only has an image in its history can no longer be rolled back to it once it is deleted; the question names those apps.
 
 ### 4. Volumes (persistent block storage)
 
@@ -656,7 +656,7 @@ heroctl tokens revoke-agent claude-code     # every token of that agent stops at
 - An agent token lives one day unless `--expires` says otherwise, 30 days at most, and never has scope `all`.
 - The audit log (`heroctl audit`) shows its calls as `agent claude-code for <you>`.
 
-**Ask a person first.** An owner or admin can make an agent's deploy, promote, rollback, stop and deletes wait for a person:
+**Ask a person first.** An owner or admin can make an agent's deploy, rollback, stop and deletes wait for a person:
 
 ```bash
 heroctl agents approval claude-code on

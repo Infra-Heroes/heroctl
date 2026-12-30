@@ -166,7 +166,7 @@ are unique.
 
 Without a revision, the revision that served production before the live one is
 used. That is not simply "the one before the newest": a deploy that failed and was
-rolled back by the platform, or a staged version, never served and is skipped.
+rolled back by the platform never served and is skipped.
 When the platform cannot tell reliably (a record is missing, or an older API does
 not say), rollback stops and asks for a revision.
 
@@ -282,7 +282,7 @@ Example:
 // defaultRevision is the revision a rollback without a name goes to: the one the
 // API says served production before the live one. The API decides, because it has
 // the deployment rows; counting back in the list cannot tell a revision that
-// served from one the platform rolled back or that waited as a staged version.
+// served from one the platform rolled back.
 // Without an answer there is no default, and the user is told how to choose.
 func defaultRevision(got *client.DeploymentRevisions, app, project string) (*client.DeploymentRevision, error) {
 	list := fmt.Sprintf("heroctl deployments revisions %s --project %s", app, project)

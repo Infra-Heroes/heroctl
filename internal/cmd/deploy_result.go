@@ -25,15 +25,11 @@ type deployResult struct {
 	// URL is https://<hostname>; null when the app has no hostname (a private app).
 	URL       *string `json:"url"`
 	Submitted bool    `json:"submitted"`
-	Staged    bool    `json:"staged"`
-	// NextURL is where a staged version answers (--stage only).
-	NextURL *string `json:"next_url"`
-	Worker  bool    `json:"worker"`
+	Worker    bool    `json:"worker"`
 }
 
-func newDeployResult(t waitTarget, deployment *client.DeploymentCreated, heroCfg *toml.HeroConfig, image string, o deployOptions,
-	outcome string, end waitEnd, err error) deployResult {
-	fields := newWaitFields(t, deployment.Status, outcome, end, err)
+func newDeployResult(t waitTarget, deployment *client.DeploymentCreated, heroCfg *toml.HeroConfig, image string, end waitEnd, err error) deployResult {
+	fields := newWaitFields(t, deployment.Status, "", end, err)
 	if fields.Outcome == outcomeReady {
 		// Also when only the fallback status of an older API said so.
 		fields.Ready = true
@@ -42,8 +38,6 @@ func newDeployResult(t waitTarget, deployment *client.DeploymentCreated, heroCfg
 		waitFields: fields,
 		Image:      image,
 		Submitted:  true,
-		Staged:     o.stage,
-		NextURL:    strOrNil(deployment.NextURL),
 		Worker:     heroCfg.Deploy.Worker,
 	}
 	if deployment.Hostname != "" {
@@ -76,7 +70,7 @@ func waitHealthy(cmd *cobra.Command, deps *Deps, project *client.Project, heroCf
 	// finish writes the result in JSON mode and passes the error on.
 	finish := func(end waitEnd, err error) error {
 		if jsonMode(cmd) {
-			if werr := writeJSON(cmd, newDeployResult(target, deployment, heroCfg, image, o, "", end, err)); werr != nil && err == nil {
+			if werr := writeJSON(cmd, newDeployResult(target, deployment, heroCfg, image, end, err)); werr != nil && err == nil {
 				return werr
 			}
 		}

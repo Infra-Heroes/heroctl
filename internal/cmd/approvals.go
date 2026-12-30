@@ -19,7 +19,7 @@ func approvalsCmd(deps *Deps) *cobra.Command {
 		Short: "Approve or deny what your AI agents asked to do",
 		Long: `Approve or deny what your AI agents asked to do.
 
-An organisation can require a person for an agent's deploy, promote, rollback,
+An organisation can require a person for an agent's deploy, rollback,
 stop and deletes (heroctl agents approval NAME on). The agent's request is then
 refused with an approval id. Once an owner or admin approves it, the agent
 sends the same request again within 15 minutes with --approval ID (or the MCP
@@ -133,7 +133,7 @@ func agentsApprovalCmd(deps *Deps) *cobra.Command {
 				return writeJSON(cmd, agentApprovalJSON{Agent: args[0], RequireApproval: on})
 			}
 			if on {
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s now asks a person before deploy, promote, rollback, stop and deletes.\n", args[0])
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s now asks a person before deploy, rollback, stop and deletes.\n", args[0])
 			} else {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s no longer asks first.\n", args[0])
 			}

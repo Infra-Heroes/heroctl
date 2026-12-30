@@ -59,8 +59,8 @@ func (l *listAPI) run(t *testing.T, args ...string) string {
 	return out
 }
 
-// attempts: web was served by w2, a newer deploy w3 failed and a staged version w4
-// waits; jobs has nothing serving.
+// attempts: web was served by w2, a newer deploy w3 failed, and w4 is an old
+// staged version, which never served; jobs has nothing serving.
 func attempts() []map[string]any {
 	return []map[string]any{
 		drow("w1", "web", "stopped"), drow("w2", "web", "running"), drow("w3", "web", "failed"), drow("w4", "web", "staged"),
@@ -74,7 +74,6 @@ func perAppView() []map[string]any {
 	web := drow("w2", "web", "running")
 	web["is_serving"], web["attempt_count"] = true, 4
 	web["latest_attempt"] = map[string]any{"id": "w3", "status": "failed", "image": "img/web:w3"}
-	web["staged"] = map[string]any{"id": "w4", "status": "staged", "image": "img/web:w4"}
 	return []map[string]any{jobs, web}
 }
 
@@ -99,8 +98,8 @@ func TestListShowsOneRowPerAppWithTheServingDeploymentAndWhatCameAfter(t *testin
 	if len(web) != 1 || !strings.Contains(web[0], "running") || !strings.Contains(web[0], "img/web:w2") {
 		t.Fatalf("web rows = %q, want exactly the serving w2", web)
 	}
-	// The failed attempt and the staged version are flagged on the row, briefly.
-	for _, want := range []string{"yes", "newer attempt w3 failed, this one still serves", "staged w4 waits"} {
+	// The failed attempt is flagged on the row, briefly.
+	for _, want := range []string{"yes", "newer attempt w3 failed, this one still serves"} {
 		if !strings.Contains(web[0], want) {
 			t.Errorf("web row lacks %q: %s", want, web[0])
 		}
@@ -135,8 +134,8 @@ func TestListAgainstAnAPIWithoutThePerAppViewReducesItItself(t *testing.T) {
 	l := &listAPI{history: attempts()} // ignores ?per_app=true
 	out := l.run(t)
 	web := rowsOf(out, "web")
-	if len(web) != 1 || !strings.Contains(web[0], "img/web:w2") || !strings.Contains(web[0], "newer attempt w3 failed") || !strings.Contains(web[0], "staged w4 waits") {
-		t.Errorf("web rows = %q, want the serving w2 with the failed and staged notes", web)
+	if len(web) != 1 || !strings.Contains(web[0], "img/web:w2") || !strings.Contains(web[0], "newer attempt w3 failed") {
+		t.Errorf("web rows = %q, want the serving w2 with the note about the failed w3", web)
 	}
 	jobs := rowsOf(out, "jobs")
 	if len(jobs) != 1 || !strings.Contains(jobs[0], "img/jobs:j2") || !strings.Contains(jobs[0], "nothing serves") {
@@ -202,16 +201,15 @@ func withKeys(m map[string]any, kv ...any) map[string]any {
 	return m
 }
 
-func TestGetSaysWhatServesAndLabelsTheFailedAttemptAndTheStagedVersion(t *testing.T) {
+func TestGetSaysWhatServesAndLabelsTheFailedAttempt(t *testing.T) {
 	live := "01a1d9e6-aaaa-7000-8000-00000000a1b2"
-	// The newest row is the staged version; production is w2.
+	// The newest row is an old staged version, which never served; production is w2.
 	d := &detailAPI{
 		detail: withKeys(drow("w4", "web", "staged"),
 			"serving", map[string]any{"id": "w2", "status": "running", "image": "img/web:w2", "cpu": 1, "memory_mb": 448,
 				"replicas": 1, "port": 8080, "health_path": "/up", "health_check_type": "http", "created_at": "2026-12-01T09:00:00Z",
 				"live_revision_id": live},
-			"latest_attempt", map[string]any{"id": "w3", "status": "failed", "image": "img/web:w3", "created_at": "2026-12-01T11:00:00Z"},
-			"staged", map[string]any{"id": "w4", "status": "staged", "image": "img/web:w4", "next_url": "https://web--next.example"}),
+			"latest_attempt", map[string]any{"id": "w3", "status": "failed", "image": "img/web:w3", "created_at": "2026-12-01T11:00:00Z"}),
 		readiness: map[string]map[string]any{
 			"w2": {"readiness": "ready", "vm": "running", "ready": true, "check": "GET /up"},
 			"w3": {"readiness": "failed", "vm": "none", "terminal": true, "reason": "Failed due to progress deadline; deployment w2 is running again"},
@@ -234,9 +232,6 @@ func TestGetSaysWhatServesAndLabelsTheFailedAttemptAndTheStagedVersion(t *testin
 		"Newer attempt (not serving): deployment w3, status failed",
 		"Readiness: failed (Failed due to progress deadline; deployment w2 is running again)",
 		"The serving deployment above keeps answering requests",
-		"Staged version (waiting beside production, not serving): deployment w4",
-		"Preview:   https://web--next.example",
-		"heroctl deployments promote web --project app",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -258,7 +253,7 @@ func TestGetSaysWhenTheLiveRevisionIsUnknown(t *testing.T) {
 	if l := lines(out); l["Revision"] != "unknown (no revision was recorded for the serving deployment)" {
 		t.Errorf("Revision = %q:\n%s", l["Revision"], out)
 	}
-	if strings.Contains(out, "Newer attempt") || strings.Contains(out, "Staged version") {
+	if strings.Contains(out, "Newer attempt") {
 		t.Errorf("nothing came after it, but the output says so:\n%s", out)
 	}
 }

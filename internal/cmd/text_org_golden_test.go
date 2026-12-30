@@ -23,7 +23,7 @@ var orgTexts = map[string]string{
 	"agents budget rm":           "Agent claude-code has no budget any more.\n",
 	"agents kill":                "Agent claude-code stopped: 3 tokens revoked, 2 VMs stopped.\nIts logins are blocked until: heroctl agents unblock claude-code\n",
 	"agents unblock":             "Agent claude-ai may sign in again.\n",
-	"agents approval":            "claude-code now asks a person before deploy, promote, rollback, stop and deletes.\n",
+	"agents approval":            "claude-code now asks a person before deploy, rollback, stop and deletes.\n",
 	"approvals list":             "ID    AGENT        ACTION  REQUEST                                   STATUS   EXPIRES\nap-1  claude-code  deploy  POST /api/v1/projects/proj-1/deployments  pending  2026-12-14 10:00:00\n",
 	"approvals get":              "ap-1: claude-code wants deploy (POST /api/v1/projects/proj-1/deployments) - approved\n",
 	"approvals approve":          "ap-1: approved (deploy by claude-code)\n",

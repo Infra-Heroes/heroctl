@@ -102,20 +102,6 @@ func TestDeployFailsWhenTheDeploymentFails(t *testing.T) {
 	}
 }
 
-// --stage is submitted and left: nothing is waited for, and the status route is
-// never touched.
-func TestDeployStageReturnsRightAfterTheSubmission(t *testing.T) {
-	fastWaits(t)
-	a := &waitAPI{created: map[string]any{"next_url": "https://web--next.example"}}
-	out, err := deployWith(t, context.Background(), a.server(t), "--stage")
-	if err != nil {
-		t.Fatalf("deploy --stage: %v\n%s", err, out)
-	}
-	if a.pollCount() != 0 {
-		t.Errorf("--stage polled the status %d times", a.pollCount())
-	}
-}
-
 // Submit, interrupt the first wait with Ctrl-C, then continue from a brand new
 // command that has nothing but the printed ID.
 func TestInterruptedDeployCanBeResumedFromTheIDAlone(t *testing.T) {

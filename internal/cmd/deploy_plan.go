@@ -115,13 +115,9 @@ func runDryRun(cmd *cobra.Command, deps *Deps, o deployOptions, cfg *toml.HeroCo
 	if err != nil {
 		return err
 	}
-	p.settings(cfg, state, deployRequest(cfg, image, nil, o.stage), o.imageRef == "")
+	p.settings(cfg, state, deployRequest(cfg, image, nil), o.imageRef == "")
 	attachedGB := p.volumes(cfg, state)
-	if o.stage {
-		p.note("with --stage the version waits beside production until it is promoted; jobs are left alone")
-	} else {
-		p.jobs(cfg, state)
-	}
+	p.jobs(cfg, state)
 	if err := p.network(ctx, deps, project, cfg.Network, rules); err != nil {
 		return err
 	}

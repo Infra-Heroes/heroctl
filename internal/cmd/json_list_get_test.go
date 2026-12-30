@@ -22,7 +22,6 @@ func TestListJSON_OneObjectPerApp(t *testing.T) {
 	web := drow("w2", "web", "running")
 	web["is_serving"], web["attempt_count"] = true, 4
 	web["latest_attempt"] = map[string]any{"id": "w3", "status": "failed", "image": "img/web:w3", "created_at": "2026-12-02T10:00:00Z", "updated_at": "2026-12-02T10:05:00Z"}
-	web["staged"] = map[string]any{"id": "w4", "status": "staged", "image": "img/web:w4", "created_at": "2026-12-03T10:00:00Z", "next_url": "https://web--next.example"}
 	web["env"] = map[string]any{"PLAIN": "hunter2"}
 	priv := drow("p1", "db", "running")
 	priv["hostname"], priv["service_scope"] = "", "internal"
@@ -37,16 +36,15 @@ func TestListJSON_OneObjectPerApp(t *testing.T) {
 		t.Fatalf("rows = %d", len(rows))
 	}
 	db, w := rows[0].(map[string]any), rows[1].(map[string]any)
-	hasKeys(t, w, append([]string{"is_serving", "attempt_count", "latest_attempt", "staged"}, listRowKeys...)...)
+	hasKeys(t, w, append([]string{"is_serving", "attempt_count", "latest_attempt"}, listRowKeys...)...)
 	hasFields(t, w, map[string]any{
 		"app_name": "web", "deployment_id": "w2", "status": "running", "is_serving": true, "url": "https://web.example", "hostname": "web.example",
 		"service_scope": "public", "image": "img/web:w2", "cpu": float64(1), "memory_mb": float64(256), "port": float64(80),
 		"replicas": float64(1), "min_replicas": float64(1), "max_replicas": float64(1), "created_at": "2026-12-01T10:00:00Z", "attempt_count": float64(4),
 		"latest_attempt": map[string]any{"deployment_id": "w3", "status": "failed", "image": "img/web:w3", "created_at": "2026-12-02T10:00:00Z", "updated_at": "2026-12-02T10:05:00Z"},
-		"staged":         map[string]any{"deployment_id": "w4", "status": "staged", "image": "img/web:w4", "created_at": "2026-12-03T10:00:00Z", "next_url": "https://web--next.example"},
 	})
 	// A private app has no hostname: no URL, not an invented one.
-	hasFields(t, db, map[string]any{"app_name": "db", "url": nil, "hostname": nil, "service_scope": "internal", "latest_attempt": nil, "staged": nil})
+	hasFields(t, db, map[string]any{"app_name": "db", "url": nil, "hostname": nil, "service_scope": "internal", "latest_attempt": nil})
 	if r.stderr != "" {
 		t.Errorf("stderr = %q", r.stderr)
 	}
@@ -108,7 +106,7 @@ func TestListTextOutputStaysOnStdout(t *testing.T) {
 var getKeys = []string{"app_name", "project", "serving", "deployment_id", "live_revision_id", "live_revision_reason", "status",
 	"vm", "readiness", "ready", "terminal", "reason", "check", "failure", "readiness_error", "healthy",
 	"url", "hostname", "service_scope", "image", "cpu", "memory_mb", "port", "replicas", "min_replicas", "max_replicas",
-	"health_path", "health_check_type", "labels", "created_at", "logs_command", "latest_attempt", "staged"}
+	"health_path", "health_check_type", "labels", "created_at", "logs_command", "latest_attempt"}
 
 func getJSON(t *testing.T, d *detailAPI) (cmdRun, map[string]any) {
 	t.Helper()
@@ -120,7 +118,7 @@ func getJSON(t *testing.T, d *detailAPI) (cmdRun, map[string]any) {
 	return r, jsonObject(t, r.stdout)
 }
 
-func TestGetJSON_TheServingDeploymentWithANewerAttemptAndAStagedVersion(t *testing.T) {
+func TestGetJSON_TheServingDeploymentWithANewerAttempt(t *testing.T) {
 	live := "01a1d9e6-aaaa-7000-8000-00000000a1b2"
 	d := &detailAPI{
 		detail: map[string]any{
@@ -129,7 +127,6 @@ func TestGetJSON_TheServingDeploymentWithANewerAttemptAndAStagedVersion(t *testi
 			"env":            map[string]any{"PLAIN": "hunter2"},
 			"serving":        map[string]any{"id": "w2", "status": "running", "image": "img/web:w2", "created_at": "2026-12-01T10:00:00Z", "cpu": 2, "memory_mb": 512, "replicas": 2, "port": 8080, "health_path": "/healthz", "health_check_type": "http", "live_revision_id": live},
 			"latest_attempt": map[string]any{"id": "w3", "status": "failed", "image": "img/web:w3", "created_at": "2026-12-02T10:00:00Z"},
-			"staged":         map[string]any{"id": "w4", "status": "staged", "image": "img/web:w4", "created_at": "2026-12-03T10:00:00Z", "next_url": "https://web--next.example"},
 		},
 		readiness: map[string]map[string]any{
 			"w2": {"readiness": "ready", "ready": true, "terminal": true, "vm": "running", "check": "GET /healthz"},
@@ -147,7 +144,6 @@ func TestGetJSON_TheServingDeploymentWithANewerAttemptAndAStagedVersion(t *testi
 		"health_path": "/healthz", "health_check_type": "http", "labels": map[string]any{"team": "shop"}, "created_at": "2026-12-01T10:00:00Z",
 		"logs_command":   "heroctl logs web --project app",
 		"latest_attempt": map[string]any{"deployment_id": "w3", "status": "failed", "image": "img/web:w3", "created_at": "2026-12-02T10:00:00Z", "readiness": "failed"},
-		"staged":         map[string]any{"deployment_id": "w4", "status": "staged", "image": "img/web:w4", "created_at": "2026-12-03T10:00:00Z", "next_url": "https://web--next.example"},
 	})
 	mustNotContain(t, "stdout", r.stdout, "hunter2", `"env"`)
 }

@@ -13,8 +13,8 @@ You need: `heroctl login` done (unattended: a token in `HERO_TOKEN`), the projec
 
 - **stdout is one JSON value and nothing else.** Progress, prompts and diagnostics go to
   stderr, so `> deploy.json` is safe and you still see what happens.
-- **Exit status 0 only when the deployment is ready** (or, for `deploy --stage`,
-  submitted). **Every failure exits 1.** The field `outcome` tells the failures apart.
+- **Exit status 0 only when the deployment is ready. Every failure exits 1.** The field
+  `outcome` tells the failures apart.
 - **If the command failed after it had submitted something, the result is still written,**
   with an `error` field and the IDs you need to carry on. If it failed before (bad
   `hero.toml`, project not found, the API refused the request), stdout is empty.
@@ -78,8 +78,8 @@ heroctl deployments events web --project shop
 
 `get` describes what serves; a deploy that failed while the old version kept serving shows
 up as `latest_attempt` with its `readiness`. `readiness` is the platform's word (`starting`,
-`ready`, `unhealthy`, `failed`, `superseded`, `stopped`, `staged`, `discarded`), `failure` the
-latest failure of the health check.
+`ready`, `unhealthy`, `failed`, `superseded`, `stopped`), `failure` the latest failure of the
+health check.
 
 ## 5. Roll back, choosing the revision by ID
 

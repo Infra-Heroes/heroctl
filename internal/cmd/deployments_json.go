@@ -58,8 +58,6 @@ type appRowJSON struct {
 	AttemptCount int  `json:"attempt_count"`
 	// LatestAttempt is a newer deploy than the row shown that did not take over.
 	LatestAttempt *attemptJSON `json:"latest_attempt"`
-	// Staged is the version waiting beside production.
-	Staged *stagedJSON `json:"staged"`
 }
 
 type attemptJSON struct {
@@ -70,28 +68,12 @@ type attemptJSON struct {
 	UpdatedAt    *string `json:"updated_at"`
 }
 
-type stagedJSON struct {
-	DeploymentID *string `json:"deployment_id"`
-	Status       *string `json:"status"`
-	Image        *string `json:"image"`
-	CreatedAt    *string `json:"created_at"`
-	NextURL      *string `json:"next_url"`
-}
-
 func newAttemptJSON(a *client.DeploymentAttempt) *attemptJSON {
 	if a == nil {
 		return nil
 	}
 	return &attemptJSON{DeploymentID: strOrNil(a.ID), Status: strOrNil(a.Status), Image: strOrNil(a.Image),
 		CreatedAt: strOrNil(a.CreatedAt), UpdatedAt: strOrNil(a.UpdatedAt)}
-}
-
-func newStagedJSON(a *client.DeploymentAttempt) *stagedJSON {
-	if a == nil {
-		return nil
-	}
-	return &stagedJSON{DeploymentID: strOrNil(a.ID), Status: strOrNil(a.Status), Image: strOrNil(a.Image),
-		CreatedAt: strOrNil(a.CreatedAt), NextURL: strOrNil(a.NextURL)}
 }
 
 // appsJSON is the result of `deployments list`: one object per app, [] for none.
@@ -103,7 +85,6 @@ func appsJSON(apps []client.AppSummary) []appRowJSON {
 			IsServing:         a.IsServing,
 			AttemptCount:      a.AttemptCount,
 			LatestAttempt:     newAttemptJSON(a.LatestAttempt),
-			Staged:            newStagedJSON(a.Staged),
 		})
 	}
 	return out
@@ -171,7 +152,6 @@ type getResult struct {
 	// LatestAttempt is a newer attempt that did not take over, next to a serving
 	// deployment.
 	LatestAttempt *getAttemptJSON `json:"latest_attempt"`
-	Staged        *stagedJSON     `json:"staged"`
 }
 
 func newGetResult(v deploymentDetailView, project string) getResult {
@@ -185,7 +165,6 @@ func newGetResult(v deploymentDetailView, project string) getResult {
 		HealthPath: strOrNil(s.HealthPath), HealthCheckType: strOrNil(s.HealthCheckType),
 		Labels: map[string]string{}, CreatedAt: strOrNil(s.CreatedAt),
 		LogsCommand: fmt.Sprintf("heroctl logs %s --project %s", s.AppName, project),
-		Staged:      newStagedJSON(v.detail.Staged),
 	}
 	for k, val := range s.Labels {
 		r.Labels[k] = val

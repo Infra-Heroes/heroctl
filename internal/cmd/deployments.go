@@ -16,10 +16,7 @@ func deploymentsCmd(deps *Deps) *cobra.Command {
 	}
 
 	cmd.AddCommand(deploymentsListCmd(deps), deploymentsGetCmd(deps), deploymentsWaitCmd(deps), deploymentsStopCmd(deps), deploymentsDeleteCmd(deps), deploymentsStartCmd(deps), deploymentsRestartCmd(deps), deploymentsUpdateCmd(deps), consoleAccessCmd(deps), deploymentsScheduleCmd(deps), deploymentsRevisionsCmd(deps), deploymentsRollbackCmd(deps),
-		deploymentsMetricsCmd(deps), deploymentsRequestsCmd(deps), deploymentsAutoscaleCmd(deps), deploymentsEventsCmd(deps), deploymentsAlertsCmd(deps), deploymentsEnvCmd(deps),
-		deploymentsStagedCmd(deps),
-		deploymentsDecideCmd(deps, "promote", "Make the staged version production; the old one stops", "%s: the staged version is now production."),
-		deploymentsDecideCmd(deps, "discard", "Stop the staged version; production stays as it is", "%s: the staged version is discarded; production is unchanged."))
+		deploymentsMetricsCmd(deps), deploymentsRequestsCmd(deps), deploymentsAutoscaleCmd(deps), deploymentsEventsCmd(deps), deploymentsAlertsCmd(deps), deploymentsEnvCmd(deps))
 	return cmd
 }
 
@@ -36,7 +33,7 @@ not fifty.
   SERVING  yes when the row is the deployment serving production, no when nothing
            serves and the row is the app's latest attempt (failed, stopped, ...)
   NOTES    what else the app has: a newer attempt that failed while the row shown
-           keeps serving, and a staged version waiting beside production
+           keeps serving
 
 Use "heroctl deployments get <app>" for the details of one app, including the
 revision that is live, and --history for every deployment attempt, oldest first
@@ -48,10 +45,9 @@ With --json the result is an array (empty: []), one object per app:
   hostname, service_scope, image, cpu, memory_mb, port, replicas, min_replicas,
   max_replicas, created_at, attempt_count
   latest_attempt   {deployment_id, status, image, created_at, updated_at} or null
-  staged           {deployment_id, status, image, created_at, next_url} or null
 
 With --history it is one object per attempt, oldest first, with the same per-deployment
-fields (not is_serving, attempt_count, latest_attempt, staged).
+fields (not is_serving, attempt_count, latest_attempt).
 
 ` + jsonFailureHelp + `
 

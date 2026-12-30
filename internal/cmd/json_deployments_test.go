@@ -81,20 +81,6 @@ func deploymentCases() []jsonCase {
 			changes: []string{"DELETE " + webPath},
 		},
 		{
-			name: "deployments promote", root: deploymentsCmd, args: []string{"promote", "web", "--project", "app"},
-			setup:   func(t *testing.T, a *appAPI) { a.on("POST "+webPath+"/promote", nil) },
-			keys:    ks("app_name", "project", "action"),
-			fields:  map[string]any{"app_name": "web", "project": "app", "action": "promote"},
-			changes: []string{"POST " + webPath + "/promote"},
-		},
-		{
-			name: "deployments discard", root: deploymentsCmd, args: []string{"discard", "web", "--project", "app"},
-			setup:   func(t *testing.T, a *appAPI) { a.on("POST "+webPath+"/discard", nil) },
-			keys:    ks("app_name", "project", "action"),
-			fields:  map[string]any{"app_name": "web", "project": "app", "action": "discard"},
-			changes: []string{"POST " + webPath + "/discard"},
-		},
-		{
 			name: "deployments env list", root: deploymentsCmd, args: []string{"env", "list", "web", "--project", "app"},
 			setup: func(t *testing.T, a *appAPI) {
 				a.on("GET "+webPath, map[string]any{"id": "dep-1", "app_name": "web", "env": map[string]string{"B": "2", "A": "secret:A_KEY", "C": "***"}})
@@ -172,16 +158,6 @@ func deploymentCases() []jsonCase {
 			fields: map[string]any{"app_name": "web", "project": "app", "enabled": false, "start_cron": nil, "stop_cron": nil, "timezone": nil,
 				"next_start_at": nil, "next_stop_at": nil, "removed": true},
 			changes: []string{"DELETE " + webPath + "/schedule"},
-		},
-		{
-			name: "deployments staged", root: deploymentsCmd, args: []string{"staged", "web", "--project", "app"},
-			setup: func(t *testing.T, a *appAPI) {
-				a.on("GET "+webPath+"/staged", map[string]any{"id": "dep-staged-1", "image": "web:2", "live_image": "web:1",
-					"next_url": "https://web--next.heroapp.run", "since": "2026-11-18T10:00:00Z"})
-			},
-			keys: ks("deployment_id", "app_name", "project", "image", "live_image", "next_url", "since"),
-			fields: map[string]any{"deployment_id": "dep-staged-1", "app_name": "web", "project": "app", "image": "web:2", "live_image": "web:1",
-				"next_url": "https://web--next.heroapp.run", "since": "2026-11-18T10:00:00Z"},
 		},
 		{
 			name: "deployments start", root: deploymentsCmd, args: []string{"start", "web", "--project", "app"},
@@ -354,18 +330,6 @@ func TestScheduleJSON_NoScheduleIsNullCrons(t *testing.T) {
 	hasFields(t, m, map[string]any{"enabled": false, "start_cron": nil, "stop_cron": nil, "timezone": nil, "next_start_at": nil,
 		"next_stop_at": nil, "removed": false})
 	sameRequests(t, "changes", api.changes(), nil)
-}
-
-func TestStagedJSON_NothingStagedKeepsTodaysErrorAndPrintsNothing(t *testing.T) {
-	api := newAppAPI(t)
-	api.routes["GET "+webPath+"/staged"] = appRoute{status: 404, body: map[string]any{"error": "no staged version is waiting"}}
-	r := api.run(t, deploymentsCmd, "", "staged", "web", "--project", "app", "--json")
-	if r.err == nil || !strings.Contains(r.err.Error(), "staged version of web") {
-		t.Fatalf("err = %v", r.err)
-	}
-	if r.stdout != "" {
-		t.Errorf("stdout = %q", r.stdout)
-	}
 }
 
 func TestDeploymentsJSON_UpdateWithoutAnythingToChangeSendsNothing(t *testing.T) {

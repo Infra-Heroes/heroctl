@@ -133,7 +133,6 @@ func TestDeployRejectsAnInvalidConfigBeforeBuildOrRequest(t *testing.T) {
 	for _, args := range [][]string{
 		{"--project", "app", "--yes"},
 		{"--project", "app", "--yes", "--image", "docker.io/library/nginx:1.31"},
-		{"--project", "app", "--yes", "--stage"},
 	} {
 		err := execCmd(t, deployCmd(newTestDeps(srv)), args...)
 		if err == nil {

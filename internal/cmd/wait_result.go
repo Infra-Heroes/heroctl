@@ -15,8 +15,8 @@ const (
 	outcomeTimeout = "timeout"
 	// outcomeInterrupted: Ctrl-C or SIGTERM ended the wait; the deployment carries on.
 	outcomeInterrupted = "interrupted"
-	// outcomeSubmitted: submitted and not waited for (deploy --stage, or a platform
-	// that cannot be asked about a deployment by ID).
+	// outcomeSubmitted: a rollback was submitted and not waited for (the platform named
+	// no deployment to wait for, or cannot be asked about one by ID).
 	outcomeSubmitted = "submitted"
 	// outcomeUnknown: the wait could not go on (the platform refused to report the
 	// deployment) and nothing says how the deployment ended; the error says why.
