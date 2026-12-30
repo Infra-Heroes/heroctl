@@ -92,6 +92,9 @@ func notificationsAddCmd(deps *Deps) *cobra.Command {
 			if !strings.HasPrefix(url, "https://") {
 				return fmt.Errorf("--url must start with https://")
 			}
+			if err := checkChannelName(args[0]); err != nil {
+				return err
+			}
 			c, err := deps.Client.CreateNotificationChannel(cmd.Context(), args[0], kind, url)
 			if err != nil {
 				return fmt.Errorf("add channel: %w", err)
@@ -121,6 +124,9 @@ func notificationsTestCmd(deps *Deps) *cobra.Command {
 		Short: "Send a test message to a channel",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkChannelName(args[0]); err != nil {
+				return err
+			}
 			id, err := channelIDs(cmd.Context(), deps, args)
 			if err != nil {
 				return err
@@ -150,6 +156,9 @@ func notificationsDeleteCmd(deps *Deps) *cobra.Command {
   heroctl notifications delete ops-slack --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkChannelName(args[0]); err != nil {
+				return err
+			}
 			retry := fmt.Sprintf("heroctl notifications delete %s --yes", args[0])
 			noTerminal := fmt.Errorf("deleting alert channel %q needs confirmation and there is no terminal to ask on; to delete it, run: %s", args[0], retry)
 			if err := confirmRefusal(cmd, yes(), noTerminal, retry); err != nil {
@@ -177,10 +186,21 @@ func notificationsDeleteCmd(deps *Deps) *cobra.Command {
 	return withJSON(cmd, "one object: channel_id, name, deleted (true). Without --yes it refuses, before anything is sent.")
 }
 
-// channelIDs turns channel names into ids. The name "none" alone means no
-// channel at all (email only) and gives an empty list.
+// noChannel is what an alert rule says instead of a channel's name: email only.
+const noChannel = "none"
+
+// checkChannelName refuses the reserved name where one channel is meant.
+func checkChannelName(name string) error {
+	if name == noChannel {
+		return fmt.Errorf("%q is not a channel: the name is reserved for alert rules that only send email; see heroctl notifications list", name)
+	}
+	return nil
+}
+
+// channelIDs turns the channel names of an alert rule into ids. noChannel alone means
+// no channel at all (email only) and gives an empty list.
 func channelIDs(ctx context.Context, deps *Deps, names []string) ([]string, error) {
-	if len(names) == 1 && names[0] == "none" {
+	if len(names) == 1 && names[0] == noChannel {
 		return []string{}, nil
 	}
 	list, err := deps.Client.ListNotificationChannels(ctx)

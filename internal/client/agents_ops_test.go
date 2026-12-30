@@ -21,8 +21,8 @@ func TestAgentAndTrashEndpoints(t *testing.T) {
 		method, path string
 		body, reply  string
 	}{
-		{"approvals", func(c *Client) error { _, err := c.ListApprovals(ctx, ""); return err }, "GET", "/api/v1/approvals", "", `{"approvals":[]}`},
-		{"approvals by status", func(c *Client) error { _, err := c.ListApprovals(ctx, "pending"); return err }, "GET", "/api/v1/approvals?status=pending", "", `{}`},
+		{"approvals", func(c *Client) error { _, err := c.ListApprovals(ctx, ""); return err }, "GET", "/api/v1/approvals?limit=100", "", `{"approvals":[]}`},
+		{"approvals by status", func(c *Client) error { _, err := c.ListApprovals(ctx, "pending"); return err }, "GET", "/api/v1/approvals?limit=100&status=pending", "", `{}`},
 		{"approval", func(c *Client) error { _, err := c.GetApproval(ctx, "a/1"); return err }, "GET", "/api/v1/approvals/a%2F1", "", `{}`},
 		{"approve", func(c *Client) error { _, err := c.DecideApproval(ctx, "a1", "approve"); return err }, "POST", "/api/v1/approvals/a1/approve", "", `{}`},
 		{"agent policy", func(c *Client) error { return c.SetAgentApproval(ctx, "bot", true) }, "PUT", "/api/v1/agent-policies/bot", `{"require_approval":true}`, ``},

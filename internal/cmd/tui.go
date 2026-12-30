@@ -122,7 +122,7 @@ func paletteCommands(root *cobra.Command) []tui.Command {
 					Path:     strings.TrimPrefix(sub.CommandPath(), root.Name()+" "),
 					Use:      sub.Use,
 					Short:    sub.Short,
-					Project:  sub.Flags().Lookup("project") != nil,
+					Project:  projectNameFlag(sub) != nil,
 					Required: required,
 				})
 			}

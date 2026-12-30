@@ -70,9 +70,9 @@ failure when the platform has it.
 
 When something differs from what serves, it is shown separately and labelled:
 
-  Newer attempt   a deploy that came after the serving one and did not take over
-                  (it failed and the platform went back); the serving deployment
-                  above is still the one answering requests
+  Newer attempt   a deploy that came after the serving one and has not taken over: it is
+                  still rolling out, or it failed and the platform went back; the
+                  serving deployment above is still the one answering requests
   Staged version  a version waiting beside production for promote or discard
 
 When nothing serves, the latest attempt is shown instead, as such.

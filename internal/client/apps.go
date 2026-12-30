@@ -9,7 +9,7 @@ import (
 )
 
 // DeploymentAttempt is the short form of one deployment row, used where an app
-// shows more than one: a newer attempt that did not take over, or a staged
+// shows more than one: a newer attempt that has not taken over, or a staged
 // version that waits.
 type DeploymentAttempt struct {
 	ID        string `json:"id"`
@@ -29,8 +29,8 @@ type AppSummary struct {
 	IsServing bool `json:"is_serving"`
 	// AttemptCount is how many deployment rows the app has; --history lists them.
 	AttemptCount int `json:"attempt_count"`
-	// LatestAttempt is a newer deploy than the row shown that did not take over
-	// (failed, usually reverted by the scheduler). Nil when the row shown is the newest.
+	// LatestAttempt is a newer deploy than the row shown that has not taken over
+	// (still rolling out, or failed and reverted). Nil when the row shown is the newest.
 	LatestAttempt *DeploymentAttempt `json:"latest_attempt,omitempty"`
 	// Staged is the version waiting beside production, nil if none.
 	Staged *DeploymentAttempt `json:"staged,omitempty"`

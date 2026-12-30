@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -65,12 +66,15 @@ type Approval struct {
 	UsedAt      *time.Time `json:"used_at"`
 }
 
-// ListApprovals returns the organisation's approvals, newest first; status
-// narrows them ("" for all). Owners and admins.
+// ApprovalsMax is the most approvals hero-api lists; it has no further pages.
+const ApprovalsMax = 100
+
+// ListApprovals returns the organisation's newest ApprovalsMax approvals, newest first;
+// status narrows them ("" for all). Owners and admins.
 func (c *Client) ListApprovals(ctx context.Context, status string) ([]Approval, error) {
-	path := "/api/v1/approvals"
+	path := "/api/v1/approvals?limit=" + strconv.Itoa(ApprovalsMax)
 	if status != "" {
-		path += "?status=" + url.QueryEscape(status)
+		path += "&status=" + url.QueryEscape(status)
 	}
 	var out struct {
 		Approvals []Approval `json:"approvals"`

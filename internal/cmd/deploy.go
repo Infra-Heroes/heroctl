@@ -98,7 +98,7 @@ The project must already exist (create with: heroctl projects create <name>).
 hero.toml is checked first, exactly as "heroctl validate" checks it: an unknown
 key (a typo such as memroy_mb) or an invalid value (a port outside 1-65535, an
 HTTP health_path without a leading "/") stops the deploy before anything is
-built, pushed or submitted. Check a file without deploying: heroctl validate [file].
+built, pushed or submitted, and before it needs a login. Check a file without deploying: heroctl validate [file].
 
 With --image the build and the push are skipped and the deployment runs the
 given image as it is, so no Docker is needed on this machine. The image must be
@@ -169,6 +169,8 @@ invalid, project not found, the API refused the deployment) has no result.
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (a hero.toml with volumes asks first; needed without a terminal and with --json)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Show what the deploy would change, and what it would cost; nothing is built or submitted")
 	_ = cmd.MarkFlagRequired("project")
+	// An invalid hero.toml is reported without a login, as validate does.
+	cmd.Annotations = map[string]string{loginAfterChecks: "true"}
 
 	return markJSON(cmd)
 }

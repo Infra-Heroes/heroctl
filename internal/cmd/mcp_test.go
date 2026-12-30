@@ -58,7 +58,10 @@ func (f *fakeAPI) server(t *testing.T) *httptest.Server {
 				body = `{"nomad_status":"pending","healthy":false}`
 			}
 		case strings.HasSuffix(p, "/deployment-status/d1"):
-			body = `{"deployment_id":"d1","readiness":"failed","terminal":true,"reason":"the app exits right after it starts","failure":"exit code 3"}`
+			body = `{"deployment_id":"d1","readiness":"ready","ready":true,"terminal":true,"healthy":true,"reason":"it serves"}`
+			if f.unhealthy {
+				body = `{"deployment_id":"d1","readiness":"failed","terminal":true,"reason":"the app exits right after it starts","failure":"exit code 3"}`
+			}
 		case strings.Contains(p, "/logs/history"):
 			body = fmt.Sprintf(`{"lines":[{"time":"2026-11-28T10:00:00Z","stream":"stderr","line":"panic: boom"}],"truncated":true,"q":%q}`, r.URL.RawQuery)
 		case strings.HasSuffix(p, "/events"):

@@ -44,6 +44,10 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 	if err != nil {
 		return err
 	}
+	warnMaintenance(ctx, cmd.ErrOrStderr(), deps.ServerURL)
+	if err := deps.ensureClient(cmd); err != nil {
+		return err
+	}
 	if o.dryRun {
 		return runDryRun(cmd, deps, o, heroCfg, netRules)
 	}

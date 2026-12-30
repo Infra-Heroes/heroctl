@@ -69,7 +69,8 @@ func (s *session) connect(cmd *cobra.Command, ws workspace.Workspace) error {
 }
 
 // login is open and connect, for a command that runs without a login and turns out to
-// need one: validate with --project, and the completion of names.
+// need one: deploy once hero.toml is checked, validate with --project, and the completion
+// of names.
 func (s *session) login(cmd *cobra.Command) error {
 	ws, err := s.open(cmd)
 	if err != nil {

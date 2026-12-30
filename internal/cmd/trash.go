@@ -68,7 +68,10 @@ func trashCmd(deps *Deps) *cobra.Command {
 		Short: "See, restore or remove what was deleted",
 		Long: `What was deleted stays in the trash for a while and can be restored: volumes, secrets, apps,
 databases and projects for 7 days, sandboxes and the disk a sandbox had before a reset for
-3 days (the newest 10 of each project). It costs nothing there.`,
+3 days (the newest 10 of each project). It costs nothing there.
+
+The project of an active workspace is not used here: without --project these commands look
+in all projects.`,
 	}
 	cmd.AddCommand(trashListCmd(deps), trashRestoreCmd(deps), trashDeleteCmd(deps))
 	return cmd
@@ -112,7 +115,7 @@ purge_after (when it is removed for good).`),
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Only this project")
-	return markJSON(cmd)
+	return noWorkspaceProject(markJSON(cmd))
 }
 
 // kindText is the kind for people, with what comes along.
@@ -174,6 +177,7 @@ warnings (what did not come back).`),
 		},
 	}
 	trashSelectFlags(cmd, &project, &kind)
+	noWorkspaceProject(cmd)
 	cmd.Flags().StringVar(&newName, "name", "", "Another name for a restored volume")
 	return markJSON(cmd)
 }
@@ -220,6 +224,7 @@ func trashDeleteCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	trashSelectFlags(cmd, &project, &kind)
+	noWorkspaceProject(cmd)
 	yes = yesFlag(cmd, false)
 	return markJSON(cmd)
 }

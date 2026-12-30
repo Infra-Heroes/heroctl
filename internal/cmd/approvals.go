@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 // approvalsCmd is what an owner or admin does with the requests of agents
@@ -40,6 +42,10 @@ func approvalsListCmd(deps *Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("list approvals: %w", err)
 			}
+			if len(list) >= client.ApprovalsMax {
+				// On stderr, so that --json stays one value on stdout.
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Only the newest %d are listed, the most the platform returns; there may be more.\n", client.ApprovalsMax)
+			}
 			if jsonMode(cmd) {
 				items := make([]approvalJSON, 0, len(list))
 				for _, a := range list {
@@ -62,7 +68,7 @@ func approvalsListCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&status, "status", "pending", "pending, approved, denied, used, or empty for all")
-	return withJSON(cmd, "an array, one object per approval: "+approvalFields)
+	return withJSON(cmd, "an array, one object per approval, the newest 100 at most (a note on stderr says when there may be more): "+approvalFields)
 }
 
 func approvalsGetCmd(deps *Deps) *cobra.Command {

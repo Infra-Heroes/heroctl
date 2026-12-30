@@ -111,6 +111,9 @@ func orgTables(c *client.Client) map[string]tui.TableFunc {
 				return tui.Table{}, err
 			}
 			t := tui.Table{Header: []string{"ID", "AGENT", "ACTION", "REQUEST", "EXPIRES"}}
+			if len(as) >= client.ApprovalsMax {
+				t.Header[3] = fmt.Sprintf("REQUEST (newest %d, there may be more)", client.ApprovalsMax)
+			}
 			for _, a := range as {
 				t.Rows = append(t.Rows, []string{a.ID, a.Agent, a.Action, a.Method + " " + a.Path, a.ExpiresAt.Local().Format("2006-01-02 15:04")})
 			}

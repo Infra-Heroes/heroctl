@@ -95,11 +95,11 @@ func newMCPServer(deps *Deps, allowWrites bool, onlyProject string) *mcp.Server 
 		InputSchema: schema(map[string]any{}),
 		Handler:     t.projects})
 	s.Add(mcp.Tool{Name: "list_deployments", ReadOnly: true,
-		Description: "The apps, databases and sandboxes of a project, each with its current image, status, vCPU, memory and public url. Use get_deployment for the health of one and list_revisions for earlier versions.",
+		Description: "The apps, databases and sandboxes of a project, each with the version that serves (serving false: nothing does): its image, status, vCPU, memory and public url. latest_attempt is a newer deploy that failed or is still rolling out; the version shown keeps serving meanwhile. Use get_deployment for the health of one and list_revisions for earlier versions.",
 		InputSchema: schema(map[string]any{"project": proj}, "project"),
 		Handler:     t.deployments})
 	s.Add(mcp.Tool{Name: "get_deployment", ReadOnly: true,
-		Description: "One deployment with image, size, address and current health (healthy, scheduler status). Poll it after deploy_app or deploy_image until healthy is true. While it is not, readiness and reason say why, and failure what went wrong; readiness failed means that waiting longer does not help.",
+		Description: "One deployment: the version that serves, with image, size, address and current health (healthy, scheduler status). After deploy_app or deploy_image poll it until healthy is true and there is neither a latest_attempt nor a readiness: then the new version serves. latest_attempt is a newer deploy that has not taken over, with its own readiness, reason and failure; the version shown keeps serving. readiness and reason say what is wrong, failure what went wrong; readiness failed means that waiting longer does not help.",
 		InputSchema: appSchema(nil),
 		Handler:     t.deployment})
 	s.Add(mcp.Tool{Name: "get_logs", ReadOnly: true,
