@@ -134,6 +134,14 @@ type ServingDeployment struct {
 	Port            int32  `json:"port"`
 	HealthPath      string `json:"health_path"`
 	HealthCheckType string `json:"health_check_type"`
+	// The fields up to ScaleToZero are missing from an older API; ScaleToZero is
+	// nil then.
+	MinReplicas  int32             `json:"min_replicas"`
+	MaxReplicas  int32             `json:"max_replicas"`
+	ServiceScope string            `json:"service_scope"`
+	Labels       map[string]string `json:"labels"`
+	Env          map[string]string `json:"env"`
+	ScaleToZero  *bool             `json:"scale_to_zero"`
 	// LiveRevisionID is nil when it cannot be told, and LiveRevisionReason says why.
 	LiveRevisionID     *string `json:"live_revision_id"`
 	LiveRevisionReason string  `json:"live_revision_reason"`
@@ -165,6 +173,27 @@ type DeploymentDetail struct {
 	ScaleToZero *bool `json:"scale_to_zero,omitempty"`
 	// LatestAttempt is the newest real attempt when it is not the serving one.
 	LatestAttempt *DeploymentAttempt `json:"latest_attempt,omitempty"`
+}
+
+// Running is the app with the settings of the deployment that serves, or of the
+// newest one when nothing does. An older API does not say all of them: then mixed is
+// true, and replica limits, scope, labels and scale to zero are those of the newest
+// deployment, which is another one.
+func (d *DeploymentDetail) Running() (app Deployment, scaleToZero *bool, mixed bool) {
+	app, scaleToZero = d.Deployment, d.ScaleToZero
+	s := d.Serving.Deployment
+	if s == nil {
+		return app, scaleToZero, false
+	}
+	app.ID, app.Status, app.Image, app.CreatedAt = s.ID, s.Status, s.Image, s.CreatedAt
+	app.CPU, app.MemoryMB, app.Replicas, app.Port = s.CPU, s.MemoryMB, s.Replicas, s.Port
+	app.HealthPath, app.HealthCheckType = s.HealthPath, s.HealthCheckType
+	if s.ScaleToZero == nil {
+		return app, scaleToZero, s.ID != d.ID
+	}
+	app.MinReplicas, app.MaxReplicas, app.ServiceScope = s.MinReplicas, s.MaxReplicas, s.ServiceScope
+	app.Labels, app.Env = s.Labels, s.Env
+	return app, s.ScaleToZero, false
 }
 
 // GetDeploymentDetail fetches the app, with the serving deployment and what

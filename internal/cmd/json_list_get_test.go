@@ -148,6 +148,15 @@ func TestGetJSON_TheServingDeploymentWithANewerAttempt(t *testing.T) {
 	mustNotContain(t, "stdout", r.stdout, "hunter2", `"env"`)
 }
 
+func TestGetJSON_TheSettingsAreThoseOfTheServingDeployment(t *testing.T) {
+	_, m := getJSON(t, &detailAPI{detail: failedAttempt(map[string]any{
+		"id": "dep-1", "status": "running", "image": "img:0", "min_replicas": 1, "max_replicas": 3, "scale_to_zero": false,
+		"service_scope": "public", "env": map[string]any{}, "labels": map[string]any{"team": "red"},
+	})})
+	hasFields(t, m, map[string]any{"deployment_id": "dep-1", "min_replicas": float64(1), "max_replicas": float64(3),
+		"service_scope": "public", "labels": map[string]any{"team": "red"}})
+}
+
 func TestGetJSON_NothingServesShowsTheLatestAttempt(t *testing.T) {
 	d := &detailAPI{
 		detail: map[string]any{"id": "w3", "app_name": "web", "status": "failed", "image": "img/web:w3", "serving": nil,

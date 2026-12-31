@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -56,19 +57,30 @@ mode = "allow"
 rules = ["example.com:443"]
 `
 
-// planAPI has the app "web" with a database, two jobs and a volume.
+// failedAttempt is the answer for the app "web" when the newest deployment, dep-2,
+// failed and dep-1 serves with the given settings.
+func failedAttempt(serving map[string]any) map[string]any {
+	return map[string]any{
+		"id": "dep-2", "app_name": "web", "status": "failed", "image": "img:1", "cpu": 4, "memory_mb": 4096, "port": 9999,
+		"min_replicas": 5, "max_replicas": 9, "health_path": "/failed", "health_check_type": "http", "scale_to_zero": true,
+		"service_scope": "internal", "env": serving["env"], "labels": map[string]any{"failed": "1"}, "serving": serving,
+	}
+}
+
+// planAPI has the app "web" with a database, two jobs and a volume. Its newest
+// deployment failed.
 func planAPI(t *testing.T) *appAPI {
 	a := newAppAPI(t)
 	job := func(name, schedule string) map[string]any {
 		return map[string]any{"id": "dep-" + name, "app_name": "web-" + name, "labels": map[string]any{labelJobFor: "web", labelJobName: name, labelJobSchedule: schedule}}
 	}
 	a.on("GET /api/v1/orgs/me", orgMe)
-	a.on("GET "+projPath+"/deployments/web", map[string]any{
-		"id": "dep-2", "app_name": "web", "status": "running", "image": "img:1", "cpu": 1, "memory_mb": 512, "port": 8080,
+	a.on("GET "+projPath+"/deployments/web", failedAttempt(map[string]any{
+		"id": "dep-1", "status": "running", "image": "img:0", "cpu": 1, "memory_mb": 256, "port": 8080,
 		"min_replicas": 1, "max_replicas": 3, "health_path": "/healthz", "health_check_type": "http", "scale_to_zero": false,
-		"env": map[string]any{"MODE": "dev", "OLD": "x", "API_KEY": "secret:API_KEY"}, "labels": map[string]any{"team": "red", "gone": "1"},
-		"serving": map[string]any{"id": "dep-1", "image": "img:0", "cpu": 1, "memory_mb": 256, "port": 8080, "health_path": "/healthz", "health_check_type": "http"},
-	})
+		"service_scope": "public", "env": map[string]any{"MODE": "dev", "OLD": "x", "API_KEY": "secret:API_KEY"},
+		"labels": map[string]any{"team": "red", "gone": "1"},
+	}))
 	a.on("GET "+projPath+"/deployments", []map[string]any{
 		{"id": "dep-1", "app_name": "web"}, {"id": "dep-2", "app_name": "web", "created_at": t1},
 		{"id": "dep-db", "app_name": "web-db", "status": "stopped", "labels": map[string]any{"hero-managed-db": "postgres"}},
@@ -108,13 +120,66 @@ func TestDryRunShowsWhatADeployChanges(t *testing.T) {
 		"+ database web-cache", "web-db is stopped and would be started",
 		"+ volume data /data", "- volume uploads /uploads", "short downtime",
 		"~ job nightly 0 1 * * * UTC -> 0 3 * * * UTC", "+ job hourly", "- job weekly",
-		"~ network of the project off -> allow", "Cost: unchanged, 0.73 EUR per month",
-		"the newest attempt is not the version that serves; labels and replicas are compared with that attempt")
-	for _, not := range []string{"value-nobody-may-see", "prod", "variable API_KEY", " port ", "health check", "database web-db docker"} {
+		"~ network of the project off -> allow", "Cost: unchanged, 0.73 EUR per month")
+	for _, not := range []string{"value-nobody-may-see", "prod", "variable API_KEY", " port ", "health check", "database web-db docker", "visibility", "newest attempt", "label failed"} {
 		if strings.Contains(got, not) {
 			t.Errorf("%q must not be shown:\n%s", not, r.stdout)
 		}
 	}
+}
+
+const runningToml = `[app]
+name = "web"
+[deploy]
+cpu = 1
+memory_mb = 512
+port = 8080
+health_path = "/"
+max_replicas = 2
+[env]
+MODE = "prod"
+[labels]
+team = "red"
+`
+
+// The file says what serves, so nothing changes, whatever the failed attempt had.
+func TestDryRunComparesWithWhatServesNotWithAFailedAttempt(t *testing.T) {
+	serving := func() map[string]any {
+		return map[string]any{
+			"id": "dep-1", "status": "running", "image": "img:2", "cpu": 1, "memory_mb": 512, "port": 8080, "health_path": "/", "health_check_type": "http",
+			"min_replicas": 1, "max_replicas": 2, "scale_to_zero": false, "service_scope": "public",
+			"env": map[string]any{"MODE": "prod"}, "labels": map[string]any{"team": "red"},
+		}
+	}
+	run := func(t *testing.T, s map[string]any) string {
+		t.Helper()
+		a := planAPI(t)
+		a.on("GET "+projPath+"/deployments/web", failedAttempt(s))
+		a.on("GET "+projPath+"/deployments", []any{}).on("GET "+projPath+"/volumes", []any{})
+		a.on("GET /api/v1/billing/estimate", func(r *http.Request) any {
+			mb, _ := strconv.Atoi(r.URL.Query().Get("memory_mb"))
+			return map[string]any{"hourly_micro_eur": 1, "monthly_micro_eur": mb * 10000}
+		})
+		r := dryRun(t, a, runningToml)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		return strings.Join(strings.Fields(r.stdout), " ")
+	}
+
+	got := run(t, serving())
+	wantText(t, got, "no setting changes", "Cost: unchanged")
+	if strings.Contains(got, "newest attempt") {
+		t.Errorf("everything is compared with what serves:\n%s", got)
+	}
+
+	// An older API does not say these of the serving version; the plan says so.
+	old := serving()
+	for _, k := range []string{"min_replicas", "max_replicas", "scale_to_zero", "service_scope", "labels"} {
+		delete(old, k)
+	}
+	wantText(t, run(t, old), "~ replicas 5 to 9 -> 1 to 2", "~ visibility private -> public", "- label failed 1",
+		"the newest attempt is not the version that serves; labels, replicas, visibility and scale to zero are compared with that attempt")
 }
 
 func TestDryRunOfANewApp(t *testing.T) {

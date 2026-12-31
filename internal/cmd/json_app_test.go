@@ -76,6 +76,9 @@ func (f *appAPI) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"error":"no such route in the test"}`)
 	default:
 		w.WriteHeader(route.status)
+		if answer, ok := route.body.(func(*http.Request) any); ok {
+			route.body = answer(r)
+		}
 		if route.body != nil {
 			_ = json.NewEncoder(w).Encode(route.body)
 		}
