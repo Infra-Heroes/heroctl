@@ -194,13 +194,9 @@ func (p *deployPlan) settings(cfg *toml.HeroConfig, s *planState, req client.Cre
 	var cur client.Deployment
 	var sleeps *bool
 	if s.app != nil {
-		cur, sleeps = s.app.Deployment, s.app.ScaleToZero
-		if v := s.app.Serving.Deployment; v != nil {
-			if v.ID != cur.ID {
-				p.note("the newest attempt is not the version that serves; variables, labels and replicas are compared with that attempt")
-			}
-			cur.Image, cur.CPU, cur.MemoryMB, cur.Port = v.Image, v.CPU, v.MemoryMB, v.Port
-			cur.HealthPath, cur.HealthCheckType = v.HealthPath, v.HealthCheckType
+		var mixed bool
+		if cur, sleeps, mixed = s.app.Running(); mixed {
+			p.note("the newest attempt is not the version that serves; labels, replicas, visibility and scale to zero are compared with that attempt")
 		}
 		if cur.Status == "stopped" && s.app.Serving.Deployment == nil {
 			p.note("the app is stopped; the deploy starts it")
@@ -398,10 +394,11 @@ func planCosts(ctx context.Context, deps *Deps, projectID string, cfg *toml.Hero
 	if s.app == nil {
 		return out
 	}
+	cur, _, _ := s.app.Running()
 	now := *cfg
 	now.Databases = existing
-	now.Deploy.CPU, now.Deploy.MemoryMB = int(s.app.CPU), int(s.app.MemoryMB)
-	now.Deploy.MinReplicas, now.Deploy.MaxReplicas = int(s.app.MinReplicas), int(s.app.MaxReplicas)
+	now.Deploy.CPU, now.Deploy.MemoryMB = int(cur.CPU), int(cur.MemoryMB)
+	now.Deploy.MinReplicas, now.Deploy.MaxReplicas = int(cur.MinReplicas), int(cur.MaxReplicas)
 	if from, ok := price(&now, attachedGB); ok {
 		out.FromMin, out.FromMax = &from.Min.MonthlyMicroEUR, &from.Max.MonthlyMicroEUR
 	}

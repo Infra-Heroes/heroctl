@@ -120,19 +120,14 @@ With --json the result is one object about that deployment:
 
 // subjectOf is the deployment `get` describes: the one that serves; when nothing
 // does, the latest attempt; and for an API that does not say, the newest row, as
-// before. The settings come from the serving summary where it has them and from
-// the newest row (same app, so same hostname, scope and labels) otherwise.
+// before.
 func subjectOf(d *client.DeploymentDetail) (subject client.Deployment, label string) {
 	subject = d.Deployment
 	switch {
 	case !d.Serving.Present:
 		return subject, ""
 	case d.Serving.Deployment != nil:
-		s := d.Serving.Deployment
-		subject.ID, subject.Status, subject.Image = s.ID, s.Status, s.Image
-		subject.CPU, subject.MemoryMB, subject.Replicas, subject.Port = s.CPU, s.MemoryMB, s.Replicas, s.Port
-		subject.HealthPath, subject.HealthCheckType = s.HealthPath, s.HealthCheckType
-		subject.CreatedAt = s.CreatedAt
+		subject, _, _ = d.Running()
 		return subject, "serving"
 	case d.LatestAttempt != nil:
 		a := d.LatestAttempt
