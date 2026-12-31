@@ -108,7 +108,8 @@ func TestDryRunShowsWhatADeployChanges(t *testing.T) {
 		"+ database web-cache", "web-db is stopped and would be started",
 		"+ volume data /data", "- volume uploads /uploads", "short downtime",
 		"~ job nightly 0 1 * * * UTC -> 0 3 * * * UTC", "+ job hourly", "- job weekly",
-		"~ network of the project off -> allow", "Cost: unchanged, 0.73 EUR per month", "not the version that serves")
+		"~ network of the project off -> allow", "Cost: unchanged, 0.73 EUR per month",
+		"the newest attempt is not the version that serves; labels and replicas are compared with that attempt")
 	for _, not := range []string{"value-nobody-may-see", "prod", "variable API_KEY", " port ", "health check", "database web-db docker"} {
 		if strings.Contains(got, not) {
 			t.Errorf("%q must not be shown:\n%s", not, r.stdout)

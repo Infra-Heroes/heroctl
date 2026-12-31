@@ -197,7 +197,7 @@ func (p *deployPlan) settings(cfg *toml.HeroConfig, s *planState, req client.Cre
 		cur, sleeps = s.app.Deployment, s.app.ScaleToZero
 		if v := s.app.Serving.Deployment; v != nil {
 			if v.ID != cur.ID {
-				p.note("the newest attempt is not the version that serves; variables, labels and replicas are compared with that attempt")
+				p.note("the newest attempt is not the version that serves; labels and replicas are compared with that attempt")
 			}
 			cur.Image, cur.CPU, cur.MemoryMB, cur.Port = v.Image, v.CPU, v.MemoryMB, v.Port
 			cur.HealthPath, cur.HealthCheckType = v.HealthPath, v.HealthCheckType
