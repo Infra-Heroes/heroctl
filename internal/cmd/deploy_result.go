@@ -29,7 +29,7 @@ type deployResult struct {
 }
 
 func newDeployResult(t waitTarget, deployment *client.DeploymentCreated, heroCfg *toml.HeroConfig, image string, end waitEnd, err error) deployResult {
-	fields := newWaitFields(t, deployment.Status, "", end, err)
+	fields := newWaitFields(t, deployment.Status, end, err)
 	if fields.Outcome == outcomeReady {
 		// Also when only the fallback status of an older API said so.
 		fields.Ready = true

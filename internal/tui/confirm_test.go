@@ -127,3 +127,20 @@ func TestACommandThatFailedShowsAsFailedInActivity(t *testing.T) {
 		t.Fatalf("activity line %q: a failed command must not show as ok", line)
 	}
 }
+
+// The commands behind a staged version are gone, so no view and no key may run them.
+func TestNoViewRunsARemovedStagedCommand(t *testing.T) {
+	for _, views := range [][]viewDef{orgViews, projectViews, appViews} {
+		for _, v := range views {
+			lines := [][]string{v.args}
+			for _, a := range v.actions {
+				lines = append(lines, a.args)
+			}
+			for _, args := range lines {
+				if len(args) > 1 && args[0] == "deployments" && slices.Contains([]string{"staged", "promote", "discard"}, args[1]) {
+					t.Errorf("view %q runs %v", v.name, args)
+				}
+			}
+		}
+	}
+}

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -80,5 +81,38 @@ func TestAnOldStagedOrDiscardedDeploymentIsStillRead(t *testing.T) {
 				t.Errorf("list = %q, want the serving w1 alone", got)
 			}
 		})
+	}
+}
+
+// A hero-api from before the removal still answers with the staged version. Nothing
+// shows it: the commands to decide on it are gone.
+func TestAStagedVersionInAnAnswerIsNotShown(t *testing.T) {
+	staged := map[string]any{"id": "w4", "status": "staged", "image": "img/web:w4", "created_at": t1, "next_url": "https://web--next.example"}
+	row := drow("w2", "web", "running")
+	row["is_serving"], row["attempt_count"], row["staged"] = true, 2, staged
+	l := &listAPI{perApp: []map[string]any{row}}
+	d := &detailAPI{
+		detail: withKeys(drow("w2", "web", "running"), "staged", staged,
+			"serving", map[string]any{"id": "w2", "status": "running", "image": "img/web:w2"}),
+		readiness: map[string]map[string]any{"w2": {"readiness": "ready", "ready": true}},
+	}
+	api := newAppAPI(t).on("GET "+projPath+"/deployments", []any{row})
+	outputs := map[string]string{
+		"list": l.run(t), "list --json": listRun(t, l, "--json").stdout, "get": d.run(t),
+	}
+	_, got := getJSON(t, d)
+	outputs["get --json"] = fmt.Sprint(got)
+	for _, tool := range []string{"list_deployments", "get_deployment"} {
+		outputs["mcp "+tool] = fmt.Sprint(mcpWeb(t, api, tool))
+	}
+	for name, out := range outputs {
+		if !strings.Contains(out, "img/web:w2") {
+			t.Errorf("%s does not show the app:\n%s", name, out)
+		}
+		for _, not := range []string{"taged", "next_url", "--next", "w4"} {
+			if strings.Contains(out, not) {
+				t.Errorf("%s says %q:\n%s", name, not, out)
+			}
+		}
 	}
 }

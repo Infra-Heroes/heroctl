@@ -136,5 +136,5 @@ func runWait(ctx context.Context, deps *Deps, cmd *cobra.Command, t waitTarget, 
 
 // waitResultOf is the JSON result of `deployments wait`: the common wait fields.
 func waitResultOf(t waitTarget, end waitEnd, err error) waitFields {
-	return newWaitFields(t, "", "", end, err)
+	return newWaitFields(t, "", end, err)
 }

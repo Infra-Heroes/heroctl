@@ -62,18 +62,15 @@ type waitFields struct {
 }
 
 // newWaitFields builds the common fields of a result. submittedStatus is the status
-// the submission answered with; outcome overrides end.Outcome when not empty.
-func newWaitFields(t waitTarget, submittedStatus, outcome string, end waitEnd, err error) waitFields {
+// the submission answered with.
+func newWaitFields(t waitTarget, submittedStatus string, end waitEnd, err error) waitFields {
 	f := waitFields{
 		DeploymentID: strOrNil(t.ID),
 		AppName:      strOrNil(t.App),
 		Project:      t.Project,
 		ProjectID:    t.ProjectID,
 		Status:       strOrNil(submittedStatus),
-		Outcome:      outcome,
-	}
-	if f.Outcome == "" {
-		f.Outcome = end.Outcome
+		Outcome:      end.Outcome,
 	}
 	if f.Outcome == "" {
 		f.Outcome = outcomeUnknown
