@@ -9,6 +9,7 @@ import (
 
 // The platform lists every version of an app, the oldest first. A name has to
 // stand for the newest: waiting for an older one ends in "superseded" at once.
+// Old staged and discarded versions never served, so they do not count.
 func TestDeploymentIDOfTakesTheNewestVersion(t *testing.T) {
 	const older, newer = "0196c3e2-7b1f-7d3a-9c1e-2f4a5b6c7d01", "0196c3e2-7b1f-7d3a-9c1e-2f4a5b6c7d02"
 	answer := http.StatusOK
@@ -18,6 +19,8 @@ func TestDeploymentIDOfTakesTheNewestVersion(t *testing.T) {
 		_, _ = w.Write([]byte(`[
 			{"id":"` + older + `","app_name":"web","created_at":"2026-12-26T12:01:11.750286+01:00"},
 			{"id":"` + newer + `","app_name":"web","created_at":"2026-12-26T17:33:06.681658+01:00"},
+			{"id":"old-staged","app_name":"web","status":"staged","created_at":"2026-12-26T17:40:00+01:00"},
+			{"id":"old-discarded","app_name":"web","status":"discarded","created_at":"2026-12-26T17:50:00+01:00"},
 			{"id":"dep-other","app_name":"api","created_at":"2026-12-26T18:00:00+01:00"}]`))
 	}))
 	defer srv.Close()
