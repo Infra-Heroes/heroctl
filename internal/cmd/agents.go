@@ -20,7 +20,7 @@ What the agent's tokens create counts as the agent's.
 heroctl agents kill NAME is the emergency stop: every token of the agent stops
 working and every VM it created is stopped.
 
-heroctl agents approval NAME on makes its deploy, promote, rollback, stop and
+heroctl agents approval NAME on makes its deploy, rollback, stop and
 deletes wait for a person (heroctl approvals).`,
 	}
 	cmd.AddCommand(agentsBudgetCmd(deps), agentsKillCmd(deps), agentsUnblockCmd(deps), agentsApprovalCmd(deps))

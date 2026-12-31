@@ -9,16 +9,13 @@ import (
 )
 
 // DeploymentAttempt is the short form of one deployment row, used where an app
-// shows more than one: a newer attempt that has not taken over, or a staged
-// version that waits.
+// shows more than one: a newer attempt that has not taken over.
 type DeploymentAttempt struct {
 	ID        string `json:"id"`
 	Status    string `json:"status"`
 	Image     string `json:"image"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
-	// NextURL is where a staged version can be looked at before it is promoted.
-	NextURL string `json:"next_url,omitempty"`
 }
 
 // AppSummary is one app of `deployments list`: the deployment that stands for
@@ -32,8 +29,6 @@ type AppSummary struct {
 	// LatestAttempt is a newer deploy than the row shown that has not taken over
 	// (still rolling out, or failed and reverted). Nil when the row shown is the newest.
 	LatestAttempt *DeploymentAttempt `json:"latest_attempt,omitempty"`
-	// Staged is the version waiting beside production, nil if none.
-	Staged *DeploymentAttempt `json:"staged,omitempty"`
 }
 
 // ListApps returns one row per app of the project: the serving deployment if
@@ -69,17 +64,18 @@ func (c *Client) ListApps(ctx context.Context, projectID string) ([]AppSummary, 
 	return groupApps(apps), nil
 }
 
-// isAttempt: a deploy that was meant for production, not a staged version or
-// one that was thrown away.
+// isAttempt: a deploy that was meant for production. Old rows can still have the
+// status staged or discarded, from when a version could wait beside production;
+// they never served.
 func isAttempt(status string) bool { return status != "staged" && status != "discarded" }
 
 // groupApps is the server's per-app reduction, for rows from an API that cannot
 // do it. Rows come oldest first; the result is ordered by app name.
 func groupApps(rows []AppSummary) []AppSummary {
 	type group struct {
-		shown, latest, staged *Deployment
-		serving               bool
-		n                     int
+		shown, latest *Deployment
+		serving       bool
+		n             int
 	}
 	byApp := map[string]*group{}
 	var order []string
@@ -93,8 +89,6 @@ func groupApps(rows []AppSummary) []AppSummary {
 		}
 		g.n++
 		switch {
-		case d.Status == "staged":
-			g.staged = d
 		case d.Status == "pending" || d.Status == "running":
 			g.shown, g.serving, g.latest = d, true, d
 		case isAttempt(d.Status):
@@ -120,9 +114,6 @@ func groupApps(rows []AppSummary) []AppSummary {
 		a := AppSummary{Deployment: *shown, IsServing: g.serving, AttemptCount: g.n}
 		if g.latest != nil && g.latest.ID != shown.ID {
 			a.LatestAttempt = attemptOf(g.latest)
-		}
-		if g.staged != nil {
-			a.Staged = attemptOf(g.staged)
 		}
 		out = append(out, a)
 	}
@@ -174,8 +165,6 @@ type DeploymentDetail struct {
 	ScaleToZero *bool `json:"scale_to_zero,omitempty"`
 	// LatestAttempt is the newest real attempt when it is not the serving one.
 	LatestAttempt *DeploymentAttempt `json:"latest_attempt,omitempty"`
-	// Staged is the version waiting beside production.
-	Staged *DeploymentAttempt `json:"staged,omitempty"`
 }
 
 // GetDeploymentDetail fetches the app, with the serving deployment and what

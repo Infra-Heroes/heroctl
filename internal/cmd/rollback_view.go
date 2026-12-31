@@ -141,7 +141,7 @@ type rolledSettings struct {
 
 func newRollbackResult(target waitTarget, res *client.RollbackResult, rev *client.DeploymentRevision, end waitEnd, err error) rollbackResult {
 	r := rollbackResult{
-		waitFields:          newWaitFields(target, res.Status, "", end, err),
+		waitFields:          newWaitFields(target, res.Status, end, err),
 		RequestedRevisionID: requestedRevision(res, rev),
 		RevisionID:          res.RevisionID,
 		Image:               orDefault(res.Image, rev.Image),

@@ -52,9 +52,6 @@ func appNotes(a client.AppSummary) string {
 		}
 		notes = append(notes, note)
 	}
-	if s := a.Staged; s != nil {
-		notes = append(notes, fmt.Sprintf("staged %s waits", shortID(s.ID)))
-	}
 	return strings.Join(notes, "; ")
 }
 
@@ -73,7 +70,6 @@ When something differs from what serves, it is shown separately and labelled:
   Newer attempt   a deploy that came after the serving one and has not taken over: it is
                   still rolling out, or it failed and the platform went back; the
                   serving deployment above is still the one answering requests
-  Staged version  a version waiting beside production for promote or discard
 
 When nothing serves, the latest attempt is shown instead, as such.
 
@@ -95,7 +91,6 @@ With --json the result is one object about that deployment:
   max_replicas, health_path, health_check_type, labels ({} when none), created_at
   logs_command     the command that shows the app's output
   latest_attempt   {deployment_id, status, image, created_at, readiness} or null
-  staged           {deployment_id, status, image, created_at, next_url} or null
 
 ` + jsonFailureHelp + `
 
@@ -225,14 +220,5 @@ func printDeploymentDetail(out io.Writer, projectName string, v deploymentDetail
 			_, _ = fmt.Fprintln(out, line)
 		}
 		_, _ = fmt.Fprintf(out, "  The serving deployment above keeps answering requests; this attempt does not.\n")
-	}
-	if s := d.Staged; s != nil {
-		_, _ = fmt.Fprintf(out, "\nStaged version (waiting beside production, not serving): deployment %s\n", s.ID)
-		_, _ = fmt.Fprintf(out, "  Image:     %s\n", s.Image)
-		if s.NextURL != "" {
-			_, _ = fmt.Fprintf(out, "  Preview:   %s\n", s.NextURL)
-		}
-		_, _ = fmt.Fprintf(out, "  Decide:    heroctl deployments promote %s --project %s   |   heroctl deployments discard %s --project %s\n",
-			subject.AppName, projectName, subject.AppName, projectName)
 	}
 }

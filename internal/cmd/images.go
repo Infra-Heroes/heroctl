@@ -45,8 +45,8 @@ func imagesListCmd(deps *Deps) *cobra.Command {
 		Use:   "list",
 		Short: "List the images pushed for a project, newest first",
 		Long: longWithJSON(`List the images pushed for a project, newest first. IN USE names the apps that need an image:
-they run it, are stopped on it, have it staged, or changed from it less than an hour ago. ROLLBACK names
-the apps that have it in their history. SIZE is compressed; images share layers.`,
+they run it, are stopped on it, or changed from it less than an hour ago. ROLLBACK
+names the apps that have it in their history. SIZE is compressed; images share layers.`,
 			`an array (empty: []), one object per image: tag, digest (null when it cannot be read), size_bytes,
 created_at (null when the image does not say), used_by, rollback_for.`),
 		Example: "  heroctl images list --project app",

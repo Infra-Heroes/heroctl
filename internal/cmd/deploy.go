@@ -84,8 +84,7 @@ func hasDockerfile(dir string) bool {
 func deployCmd(deps *Deps) *cobra.Command {
 	var projectName, imageRef string
 	var timeout time.Duration
-	var stage, dryRun bool
-	var yes bool
+	var yes, dryRun bool
 
 	cmd := &cobra.Command{
 		Use:   "deploy",
@@ -138,17 +137,15 @@ With --json the result is one object, written once the deployment was submitted:
   deployment_id, app_name, project, project_id
   image            the full image reference deployed
   url              https://<hostname>; null for a private app
-  submitted        true; staged is true with --stage
+  submitted        true
   status           the deployment's recorded status, last known
   readiness        the platform's word (starting, ready, unhealthy, failed,
-                   superseded, stopped, staged, discarded); null if never read
+                   superseded, stopped); null if never read
   ready, terminal  booleans from the last status read
   vm, reason, check, failure, superseded_by   as the platform reported them, else null
   outcome          ready (exit 0), not_ready, timeout, interrupted (exit 1);
-                   submitted with --stage (exit 0); unknown if the platform stopped
-                   reporting the deployment
+                   unknown if the platform stopped reporting the deployment
   resume_command   heroctl deployments wait <deployment-id> --project p
-  next_url         with --stage, where the waiting version answers; else null
   worker           whether the app is a worker
   error            only on failure
 
@@ -158,13 +155,12 @@ invalid, project not found, the API refused the deployment) has no result.
 
 ` + jsonFailureHelp,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDeploy(cmd, deps, deployOptions{projectName: projectName, imageRef: imageRef, stage: stage, yes: yes, dryRun: dryRun, timeout: timeout})
+			return runDeploy(cmd, deps, deployOptions{projectName: projectName, imageRef: imageRef, yes: yes, dryRun: dryRun, timeout: timeout})
 		},
 	}
 
 	cmd.Flags().StringVar(&projectName, "project", "", "Project name to deploy to (required)")
 	cmd.Flags().DurationVar(&timeout, "timeout", defaultWaitTimeout, "How long to wait for the deployment to become ready, e.g. 10m; the deployment continues on the platform after that (resume with: heroctl deployments wait)")
-	cmd.Flags().BoolVar(&stage, "stage", false, "Start the new version beside production on <app>--next.<domain>; production changes only on 'heroctl deployments promote'")
 	cmd.Flags().StringVar(&imageRef, "image", "", "Deploy this existing image instead of building one (no Docker needed)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation (a hero.toml with volumes asks first; needed without a terminal and with --json)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Show what the deploy would change, and what it would cost; nothing is built or submitted")

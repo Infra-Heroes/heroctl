@@ -6,10 +6,13 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Infra-Heroes/heroctl/internal/client"
 )
 
 // deploymentsWaitCmd resumes the wait of `heroctl deploy`, from any shell, with
@@ -38,8 +41,9 @@ after the first wait was interrupted.
           for other processors or has no shell: then waiting is over at once.
   Every one of these, and a timeout, exits non-zero.
 
-A name stands for the current deployment of that app. To wait for one particular
-deploy, give its ID: a newer deploy does not take its place.
+A name stands for the newest deploy of that app, also when it failed and an earlier
+one still serves. To wait for one particular deploy, give its ID: a newer deploy does
+not take its place.
 
 The ID is looked up in the given project only. One from another project, or one
 that does not exist, is reported as not found.
@@ -81,7 +85,8 @@ A deployment that is not found, or that may not be read, is an error without a r
 	return markJSON(cmd)
 }
 
-// deploymentIDOf turns the name of an app into the ID of its current deployment.
+// deploymentIDOf turns the name of an app into the ID of its newest deploy. Old staged
+// and discarded versions never served and are passed over.
 // Whatever is no app of the project is left as it is: the platform then says that
 // there is no such deployment, or why it cannot be asked.
 func deploymentIDOf(ctx context.Context, deps *Deps, projectID, nameOrID string) string {
@@ -93,7 +98,9 @@ func deploymentIDOf(ctx context.Context, deps *Deps, projectID, nameOrID string)
 		return nameOrID
 	}
 	// The platform lists every version of an app, the oldest first.
-	for _, d := range latestDeployments(all) {
+	for _, d := range latestDeployments(slices.DeleteFunc(all, func(d client.Deployment) bool {
+		return d.Status == "staged" || d.Status == "discarded"
+	})) {
 		if d.AppName == nameOrID {
 			return d.ID
 		}
@@ -129,5 +136,5 @@ func runWait(ctx context.Context, deps *Deps, cmd *cobra.Command, t waitTarget, 
 
 // waitResultOf is the JSON result of `deployments wait`: the common wait fields.
 func waitResultOf(t waitTarget, end waitEnd, err error) waitFields {
-	return newWaitFields(t, "", "", end, err)
+	return newWaitFields(t, "", end, err)
 }

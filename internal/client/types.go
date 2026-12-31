@@ -45,18 +45,16 @@ type Deployment struct {
 
 // DeploymentCreated is the response from POST /api/v1/projects/{id}/deployments.
 type DeploymentCreated struct {
-	ID         string `json:"id"`
-	ProjectID  string `json:"project_id"`
-	AppName    string `json:"app_name"`
-	Image      string `json:"image"`
-	Status     string `json:"status"`
-	NomadJobID string `json:"nomad_job_id"`
-	CPU        int64  `json:"cpu"`
-	MemoryMB   int64  `json:"memory_mb"`
-	Port       int64  `json:"port"`
-	Hostname   string `json:"hostname"`
-	// NextURL is set for a staged deploy: where the waiting version answers.
-	NextURL     string            `json:"next_url,omitempty"`
+	ID          string            `json:"id"`
+	ProjectID   string            `json:"project_id"`
+	AppName     string            `json:"app_name"`
+	Image       string            `json:"image"`
+	Status      string            `json:"status"`
+	NomadJobID  string            `json:"nomad_job_id"`
+	CPU         int64             `json:"cpu"`
+	MemoryMB    int64             `json:"memory_mb"`
+	Port        int64             `json:"port"`
+	Hostname    string            `json:"hostname"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	MinReplicas int64             `json:"min_replicas"`
 	MaxReplicas int64             `json:"max_replicas"`
@@ -89,9 +87,6 @@ type CreateDeploymentRequest struct {
 	// VerifyDomains asks hero-api to check the TXT records of the custom domains
 	// first. Omitted when false, so the request is the one older servers expect.
 	VerifyDomains bool `json:"verify_domains,omitempty"`
-	// Staged starts the new version beside production on <app>--next.<domain>
-	// instead of replacing it. Omitted when false.
-	Staged bool `json:"staged,omitempty"`
 }
 
 // DeploymentStatus is the response from GET /api/v1/projects/{id}/deployments/{id}/status.

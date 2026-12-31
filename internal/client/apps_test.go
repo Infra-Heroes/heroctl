@@ -69,14 +69,14 @@ func TestGroupAppsKeepsTheServingRowAndFlagsWhatCameAfter(t *testing.T) {
 		t.Fatalf("apps = %+v", apps)
 	}
 	web := apps[2]
-	if web.ID != "w2" || !web.IsServing || web.LatestAttempt == nil || web.LatestAttempt.ID != "w3" || web.Staged == nil || web.Staged.ID != "w4" || web.AttemptCount != 4 {
+	if web.ID != "w2" || !web.IsServing || web.LatestAttempt == nil || web.LatestAttempt.ID != "w3" || web.AttemptCount != 4 {
 		t.Errorf("web = %+v", web)
 	}
-	// A discarded version is not an attempt: the stopped one stands for the app.
+	// An old discarded version is not an attempt: the stopped one stands for the app.
 	if jobs := apps[0]; jobs.ID != "j1" || jobs.IsServing || jobs.LatestAttempt != nil {
 		t.Errorf("jobs = %+v", jobs)
 	}
 	if apps[1].ID != "o1" {
-		t.Errorf("an app with only a staged row shows it: %+v", apps[1])
+		t.Errorf("an app with only an old staged row shows it: %+v", apps[1])
 	}
 }

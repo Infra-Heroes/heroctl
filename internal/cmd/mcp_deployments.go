@@ -39,9 +39,6 @@ func appView(a client.AppSummary) map[string]any {
 	if a.LatestAttempt != nil {
 		out["latest_attempt"] = attemptView(*a.LatestAttempt)
 	}
-	if a.Staged != nil {
-		out["staged"] = attemptView(*a.Staged)
-	}
 	return out
 }
 
@@ -51,9 +48,6 @@ func attemptView(a client.DeploymentAttempt) map[string]any {
 	if a.Status == "running" || a.Status == "pending" {
 		// Stored as running from its submission on; it does not serve yet.
 		out["status"] = "rolling out"
-	}
-	if a.NextURL != "" {
-		out["next_url"] = a.NextURL
 	}
 	return out
 }
@@ -124,7 +118,7 @@ func (t *mcpTools) app(ctx context.Context, projectID, name string) (*client.App
 		return nil, err
 	}
 	subject, label := subjectOf(d)
-	a := &client.AppSummary{Deployment: subject, IsServing: label == "serving", Staged: d.Staged}
+	a := &client.AppSummary{Deployment: subject, IsServing: label == "serving"}
 	if a.IsServing {
 		a.LatestAttempt = d.LatestAttempt
 	}

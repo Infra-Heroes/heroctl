@@ -88,7 +88,7 @@ func needsAttention(a client.AppSummary) bool {
 // statusNotes is the remark on an app: appNotes, which says of a stopped app that nothing
 // serves, is about what is wrong or waiting.
 func statusNotes(a client.AppSummary) string {
-	if a.Status == "stopped" && a.LatestAttempt == nil && a.Staged == nil {
+	if a.Status == "stopped" && a.LatestAttempt == nil {
 		return ""
 	}
 	return appNotes(a)

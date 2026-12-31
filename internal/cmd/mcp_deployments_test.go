@@ -63,15 +63,12 @@ func TestMCPToolsNameTheServingVersion(t *testing.T) {
 	}
 }
 
-func TestMCPNothingServesAndAStagedVersionWaits(t *testing.T) {
+func TestMCPNothingServes(t *testing.T) {
 	api := newAppAPI(t).on("GET "+projPath+"/deployments", []any{map[string]any{
-		"id": "d1", "app_name": "web", "image": "caddy:1", "status": "stopped", "hostname": "web.heroapp.run", "service_scope": "internal", "is_serving": false,
-		"staged": map[string]any{"id": "d3", "image": "nginx:2", "status": "staged", "created_at": t1, "next_url": "https://web--next.heroapp.run"}}})
+		"id": "d1", "app_name": "web", "image": "caddy:1", "status": "stopped", "hostname": "web.heroapp.run", "service_scope": "internal", "is_serving": false}})
 	for _, tool := range []string{"list_deployments", "get_deployment"} {
 		got := mcpWeb(t, api, tool)
-		staged, _ := got["staged"].(map[string]any)
-		if got["serving"] != false || got["status"] != "stopped" || got["kind"] != "app" || got["url"] != nil || got["latest_attempt"] != nil ||
-			staged["deployment_id"] != "d3" || staged["status"] != "staged" || staged["next_url"] != "https://web--next.heroapp.run" {
+		if got["serving"] != false || got["status"] != "stopped" || got["kind"] != "app" || got["url"] != nil || got["latest_attempt"] != nil {
 			t.Errorf("%s = %v", tool, got)
 		}
 	}

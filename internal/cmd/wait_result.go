@@ -15,8 +15,8 @@ const (
 	outcomeTimeout = "timeout"
 	// outcomeInterrupted: Ctrl-C or SIGTERM ended the wait; the deployment carries on.
 	outcomeInterrupted = "interrupted"
-	// outcomeSubmitted: submitted and not waited for (deploy --stage, or a platform
-	// that cannot be asked about a deployment by ID).
+	// outcomeSubmitted: a rollback was submitted and not waited for (the platform named
+	// no deployment to wait for, or cannot be asked about one by ID).
 	outcomeSubmitted = "submitted"
 	// outcomeUnknown: the wait could not go on (the platform refused to report the
 	// deployment) and nothing says how the deployment ended; the error says why.
@@ -62,18 +62,15 @@ type waitFields struct {
 }
 
 // newWaitFields builds the common fields of a result. submittedStatus is the status
-// the submission answered with; outcome overrides end.Outcome when not empty.
-func newWaitFields(t waitTarget, submittedStatus, outcome string, end waitEnd, err error) waitFields {
+// the submission answered with.
+func newWaitFields(t waitTarget, submittedStatus string, end waitEnd, err error) waitFields {
 	f := waitFields{
 		DeploymentID: strOrNil(t.ID),
 		AppName:      strOrNil(t.App),
 		Project:      t.Project,
 		ProjectID:    t.ProjectID,
 		Status:       strOrNil(submittedStatus),
-		Outcome:      outcome,
-	}
-	if f.Outcome == "" {
-		f.Outcome = end.Outcome
+		Outcome:      end.Outcome,
 	}
 	if f.Outcome == "" {
 		f.Outcome = outcomeUnknown

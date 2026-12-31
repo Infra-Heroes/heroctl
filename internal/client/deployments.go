@@ -122,28 +122,6 @@ func (c *Client) StartDeployment(ctx context.Context, projectID, appName string)
 		nil, &out)
 }
 
-// StagedDeployment is a version waiting beside production.
-type StagedDeployment struct {
-	ID        string `json:"id"`
-	Image     string `json:"image"`
-	LiveImage string `json:"live_image"`
-	NextURL   string `json:"next_url"`
-	Since     string `json:"since"`
-}
-
-// GetStagedDeployment returns the version waiting beside production.
-func (c *Client) GetStagedDeployment(ctx context.Context, projectID, appName string) (*StagedDeployment, error) {
-	var out StagedDeployment
-	return &out, c.do(ctx, http.MethodGet,
-		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/staged", nil, &out)
-}
-
-// DecideStagedDeployment promotes ("promote") or discards ("discard") it.
-func (c *Client) DecideStagedDeployment(ctx context.Context, projectID, appName, decision string) error {
-	return c.do(ctx, http.MethodPost,
-		"/api/v1/projects/"+projectID+"/deployments/"+url.PathEscape(appName)+"/"+decision, nil, nil)
-}
-
 // RestartDeployment stops a running deployment and immediately re-submits it.
 func (c *Client) RestartDeployment(ctx context.Context, projectID, appName string) (*DeploymentCreated, error) {
 	var out DeploymentCreated

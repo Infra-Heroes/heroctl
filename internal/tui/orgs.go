@@ -37,7 +37,7 @@ Project
   Volumes, Databases, Jobs, Network
 
 App
-  Logs, Events, Metrics, Revisions (b roll back), Env, Alerts, Staged
+  Logs, Events, Metrics, Revisions (b roll back), Env, Alerts
   c console   f live logs   R restart   s start   x stop   u scale
   D delete    o open in browser         a auto refresh on/off
 

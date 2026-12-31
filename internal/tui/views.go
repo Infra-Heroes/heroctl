@@ -117,9 +117,6 @@ var (
 			{key: "g", label: "download", args: []string{"volumes", "cp", "{file}", ".", "--project", "{project}"}, edit: true},
 			{key: "u", label: "upload", args: []string{"volumes", "cp", "LOCAL_FILE", "{dest}", "--project", "{project}"}, edit: true},
 			{key: "d", label: "delete", args: withProject("volumes", "rm", "{file}", "-r"), confirm: true}}},
-		{name: "Staged", args: withProject("deployments", "staged", "{app}"), actions: []action{
-			{key: "p", label: "promote", args: withProject("deployments", "promote", "{app}"), confirm: true},
-			{key: "w", label: "discard", args: withProject("deployments", "discard", "{app}"), confirm: true}}},
 	}
 )
 

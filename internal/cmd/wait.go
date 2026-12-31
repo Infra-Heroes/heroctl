@@ -202,7 +202,7 @@ func (t waitTarget) failure(st *client.DeploymentReadiness) error {
 			fmt.Fprintf(&b, ". Follow the newer one with: heroctl deployments wait %s --project %s", st.SupersededBy, t.Project)
 		}
 	case "staged", "discarded":
-		// Not a failure a log would explain; the reason says what to do.
+		// An old version that never served; a log would explain nothing.
 	default:
 		if t.Hint != "" {
 			b.WriteString(". " + t.Hint)

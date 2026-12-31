@@ -7,11 +7,11 @@ import (
 )
 
 // The JSON results of the deployment commands that change or show one app:
-// stop, delete, start, restart, update, promote, discard, console-access, the
-// alerts, env, events, metrics, schedule and staged. They are built field by field
-// and never from the client types: a client.Deployment carries the environment.
+// stop, delete, start, restart, update, console-access, the alerts, env, events,
+// metrics and schedule. They are built field by field and never from the client
+// types: a client.Deployment carries the environment.
 
-// appActionJSON is the result of stop, promote and discard.
+// appActionJSON is the result of stop.
 type appActionJSON struct {
 	AppName string `json:"app_name"`
 	Project string `json:"project"`
@@ -232,15 +232,4 @@ func newScheduleJSON(app, project string, s *client.DeploymentSchedule) schedule
 		out.NextStopAt = nil
 	}
 	return out
-}
-
-// stagedVersionJSON is the result of staged.
-type stagedVersionJSON struct {
-	DeploymentID *string `json:"deployment_id"`
-	AppName      string  `json:"app_name"`
-	Project      string  `json:"project"`
-	Image        *string `json:"image"`
-	LiveImage    *string `json:"live_image"`
-	NextURL      *string `json:"next_url"`
-	Since        *string `json:"since"`
 }

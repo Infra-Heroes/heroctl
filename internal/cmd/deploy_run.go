@@ -21,7 +21,7 @@ import (
 // deployOptions are the flags of heroctl deploy.
 type deployOptions struct {
 	projectName, imageRef string
-	stage, yes            bool
+	yes                   bool
 	// dryRun only shows what the deploy would change.
 	dryRun bool
 	// timeout is how long to wait for the deployment to become ready.
@@ -96,24 +96,16 @@ func runDeploy(cmd *cobra.Command, deps *Deps, o deployOptions) error {
 		_, _ = fmt.Fprintln(out, line)
 	}
 	_, _ = fmt.Fprintf(out, "Deploying to project %q (ID: %s)...\n", project.Name, project.ID)
-	deployment, err := deps.Client.CreateDeployment(ctx, project.ID, deployRequest(heroCfg, image, volumeAttachments, o.stage))
+	deployment, err := deps.Client.CreateDeployment(ctx, project.ID, deployRequest(heroCfg, image, volumeAttachments))
 	if err != nil {
 		return deploymentError(err, o.projectName)
-	}
-	if o.stage {
-		printStaged(out, heroCfg.App.Name, o.projectName, deployment.NextURL)
-		if jsonMode(cmd) {
-			target := waitTarget{ID: deployment.ID, ProjectID: project.ID, Project: o.projectName, App: heroCfg.App.Name}
-			return writeJSON(cmd, newDeployResult(target, deployment, heroCfg, image, o, outcomeSubmitted, waitEnd{}, nil))
-		}
-		return nil
 	}
 
 	return waitHealthy(cmd, deps, project, heroCfg, deployment, image, o)
 }
 
 // deployRequest is what a deploy of cfg submits.
-func deployRequest(cfg *toml.HeroConfig, image string, volumes []client.VolumeAttachment, staged bool) client.CreateDeploymentRequest {
+func deployRequest(cfg *toml.HeroConfig, image string, volumes []client.VolumeAttachment) client.CreateDeploymentRequest {
 	scope := "public"
 	if cfg.Deploy.Private {
 		scope = "internal"
@@ -135,7 +127,6 @@ func deployRequest(cfg *toml.HeroConfig, image string, volumes []client.VolumeAt
 		MinReplicas:     cfg.Deploy.MinReplicas,
 		MaxReplicas:     cfg.Deploy.MaxReplicas,
 		VerifyDomains:   cfg.App.VerifyDomains,
-		Staged:          staged,
 	}
 }
 

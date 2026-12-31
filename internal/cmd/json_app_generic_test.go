@@ -15,10 +15,10 @@ var convertedPaths = []string{
 	"heroctl db destroy", "heroctl db list",
 	"heroctl deployments alerts delete", "heroctl deployments alerts list", "heroctl deployments alerts set",
 	"heroctl deployments autoscale", "heroctl deployments requests",
-	"heroctl deployments console-access", "heroctl deployments delete", "heroctl deployments discard",
+	"heroctl deployments console-access", "heroctl deployments delete",
 	"heroctl deployments env list", "heroctl deployments env set", "heroctl deployments env unset",
-	"heroctl deployments events", "heroctl deployments metrics", "heroctl deployments promote",
-	"heroctl deployments restart", "heroctl deployments schedule", "heroctl deployments staged",
+	"heroctl deployments events", "heroctl deployments metrics",
+	"heroctl deployments restart", "heroctl deployments schedule",
 	"heroctl deployments start", "heroctl deployments stop", "heroctl deployments update",
 	"heroctl domains challenge", "heroctl domains list", "heroctl domains verify",
 	"heroctl images delete", "heroctl images list",
@@ -78,8 +78,8 @@ func TestAppJSON_EveryConvertedCommandHasACaseIsMarkedAndDocumentsItsFields(t *t
 		}
 		mustContain(t, p+" help", cmd.Long, "With --json it prints", jsonFailureHelp)
 	}
-	if len(convertedPaths) != 55 {
-		t.Errorf("%d commands, the scope is 55", len(convertedPaths))
+	if len(convertedPaths) != 52 {
+		t.Errorf("%d commands, the scope is 52", len(convertedPaths))
 	}
 }
 
