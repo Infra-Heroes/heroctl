@@ -29,7 +29,7 @@ WORKDIR /src
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -o /out/app %s
 
-FROM alpine:3.22
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 app
 WORKDIR /app
 COPY --from=build /out/app /usr/local/bin/app
@@ -40,12 +40,12 @@ CMD ["app"]
 `
 
 // install, build, prune, port, port, command
-const nodeDockerfile = `FROM node:22-alpine AS build
+const nodeDockerfile = `FROM node:24-alpine AS build
 WORKDIR /app
 COPY . .
 RUN %s
 %s%s
-FROM node:22-alpine
+FROM node:24-alpine
 ENV NODE_ENV=production PORT=%d
 WORKDIR /app
 COPY --from=build --chown=node:node /app ./
@@ -58,17 +58,17 @@ const siteConf = `RUN printf 'server {\n  listen 80;\n  root /usr/share/nginx/ht
 `
 
 // install, build, output directory
-const siteDockerfile = `FROM node:22-alpine AS build
+const siteDockerfile = `FROM node:24-alpine AS build
 WORKDIR /app
 COPY . .
 RUN %s
 %s
-FROM nginx:1.27-alpine
+FROM nginx:1.31-alpine
 ` + siteConf + `COPY --from=build /app/%s /usr/share/nginx/html
 EXPOSE 80
 `
 
-const staticDockerfile = `FROM nginx:1.27-alpine
+const staticDockerfile = `FROM nginx:1.31-alpine
 COPY . /usr/share/nginx/html
 # Never serve these, also when a .dockerignore of your own lets them through.
 RUN cd /usr/share/nginx/html && rm -rf .git .github .env .env.* .dockerignore Dockerfile hero.toml
@@ -76,7 +76,7 @@ EXPOSE 80
 `
 
 // port, install, port, command
-const pythonDockerfile = `FROM python:3.13-slim
+const pythonDockerfile = `FROM python:3.14-slim
 ENV PYTHONUNBUFFERED=1 PORT=%d PATH=/app/.venv/bin:$PATH
 WORKDIR /app
 COPY . .

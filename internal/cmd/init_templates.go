@@ -28,7 +28,7 @@ var initTemplates = map[string]initTemplate{
 </html>
 `,
 			"healthz": "ok\n"},
-		dockerfile: `FROM nginx:1.27-alpine
+		dockerfile: `FROM nginx:1.31-alpine
 COPY index.html healthz /usr/share/nginx/html/
 EXPOSE 80
 `,
@@ -60,15 +60,15 @@ func main() {
 	log.Fatal(srv.ListenAndServe())
 }
 `,
-			"go.mod": "module @NAME@\n\ngo 1.26\n",
+			"go.mod": "module @NAME@\n\ngo 1.27\n",
 		},
-		dockerfile: `FROM golang:1.26-alpine AS build
+		dockerfile: `FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./
 RUN CGO_ENABLED=0 go build -o /app .
 
-FROM alpine:3.22
+FROM alpine:3.25
 RUN adduser -D -u 10001 app
 COPY --from=build /app /app
 USER app
@@ -95,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     HTTPServer(("", int(os.getenv("PORT", "8080"))), Handler).serve_forever()
 `},
-		dockerfile: `FROM python:3.13-slim
+		dockerfile: `FROM python:3.14-slim
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY app.py .
@@ -124,7 +124,7 @@ http
   "scripts": { "start": "node server.js" }
 }
 `},
-		dockerfile: `FROM node:22-alpine
+		dockerfile: `FROM node:24-alpine
 WORKDIR /app
 COPY package.json server.js ./
 USER node

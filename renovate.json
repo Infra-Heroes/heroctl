@@ -2,5 +2,30 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>InfraHeroes/renovate"
+  ],
+  "packageRules": [
+    {
+      "description": "The Dockerfiles heroctl init writes run corepack for pnpm and yarn; Node 25 and later ship without it.",
+      "matchFileNames": [
+        "internal/cmd/init_*.go"
+      ],
+      "matchPackageNames": [
+        "node"
+      ],
+      "allowedVersions": "<25"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Base images in the Dockerfiles heroctl init writes for customers (Go strings).",
+      "managerFilePatterns": [
+        "/^internal/cmd/init_(agents|dockerfiles|templates)\\.go$/"
+      ],
+      "matchStrings": [
+        "FROM (?<depName>(alpine|golang|nginx|node|python)):(?<currentValue>[0-9][A-Za-z0-9.-]*)"
+      ],
+      "datasourceTemplate": "docker"
+    }
   ]
 }

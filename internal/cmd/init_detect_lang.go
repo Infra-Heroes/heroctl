@@ -43,7 +43,7 @@ func detectGo(a *appFiles) (*detected, error) {
 	if !dockerWordRe.MatchString(main) {
 		return nil, fmt.Errorf("the directory %q has characters a Dockerfile would have to escape: write the Dockerfile yourself, then run this again", main)
 	}
-	version := "1.26"
+	version := "1.27"
 	if m := goVersionRe.FindStringSubmatch(a.read("go.mod")); m != nil {
 		version = m[1]
 	}
