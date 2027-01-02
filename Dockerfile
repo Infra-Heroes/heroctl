@@ -22,7 +22,7 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH make build
 
 # Final stage
-FROM docker:cli
+FROM docker:29.10.2-cli
 
 # Install git, since heroctl deploy uses git rev-parse for image tags
 RUN apk add --no-cache git

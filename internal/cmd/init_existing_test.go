@@ -45,7 +45,7 @@ func TestInitExistingDetects(t *testing.T) {
 		"go at the top": {files{"go.mod": "module shop\n\ngo 1.25.3\n", "main.go": "package main\nfunc main() {\n\tport := os.Getenv(\"PORT\")\n\tif port == \"\" {\n\t\tport = \"9090\"\n\t}\n\tmux.HandleFunc(\"GET /healthz\", h)\n}"},
 			"go", "/healthz", 9090, []string{"golang:1.25-alpine", "/out/app .\n", "EXPOSE 9090"}},
 		"go in cmd": {files{"go.mod": "module shop\n", "cmd/api/main.go": "package main\nvar addr = \":8085\"\n", "internal/x/x.go": "package x\n"},
-			"go", "", 8085, []string{"golang:1.26-alpine", "./cmd/api", "EXPOSE 8085"}},
+			"go", "", 8085, []string{"golang:1.27-alpine", "./cmd/api", "EXPOSE 8085"}},
 		"express with npm": {files{"package.json": `{"scripts":{"start":"node server.js"}}`, "package-lock.json": "{}", "server.js": express},
 			"node", "/health", 4000, []string{"RUN npm ci", "npm prune", `CMD ["npm", "start"]`, "PORT=4000", "USER node"}},
 		"node without scripts": {files{"package.json": `{"main":"./src/app.js"}`, "src/app.js": "http.createServer(f).listen(5000)"},

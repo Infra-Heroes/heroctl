@@ -210,7 +210,7 @@ if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()  # nosec B104 -- in its own MicroVM
 `
 
-const agentDockerfile = `FROM python:3.13.18-slim
+const agentDockerfile = `FROM python:3.14.11-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
